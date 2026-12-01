@@ -5198,33 +5198,26 @@
       } catch {
         /* Leave the Done document in place. */
       }
-    }, 700);
+    }, 3000);
   }
 
-  function allDisplayedPagesLoaded() {
-    /* blobAllPages converts images sequentially; there can be a short gap
-       between images where no individual img has blobPending set. */
+  function allDisplayedPagesSettled() {
+    /* A page can finish as either a successful image or a final error.
+       Keep the loader open for pending Blob fetches, retries, and image requests. */
     if ((state.blobAllPagesActive || 0) > 0) return false;
 
     const wraps = [...els.pages.querySelectorAll(".page-wrap")];
     if (!wraps.length) return false;
 
     return wraps.every((wrap) => {
-      if (wrap.classList.contains("is-error")) return false;
       if (wrap.dataset.retrying === "1") return false;
       const img = wrap.querySelector("img");
-      if (!img || img.dataset.blobPending === "1") return false;
-      return img.complete && img.naturalWidth > 0;
+      if (!img || !img.hasAttribute("src") || img.dataset.blobPending === "1") return false;
+      return img.complete;
     });
   }
 
   function maybeFinishLoaderTab() {
-    if (state.chapterLoading) {
-      clearTimeout(state.loaderFinishTimer);
-      state.loaderFinishTimer = 0;
-      return;
-    }
-
     const win = state.loaderWindow;
     if (!win) return;
     if (win.closed) {
@@ -5232,22 +5225,23 @@
       return;
     }
 
-    if (!allDisplayedPagesLoaded()) {
+    if (state.chapterLoading || !allDisplayedPagesSettled()) {
       clearTimeout(state.loaderFinishTimer);
       state.loaderFinishTimer = 0;
       return;
     }
 
-    /* Give late image events and retries a short window to settle before Done. */
-    if (state.loaderFinishTimer) return;
+    /* Restart the quiet timer whenever a page/retry event occurs.
+       Close only after every request has settled and stayed quiet for 3 seconds. */
+    clearTimeout(state.loaderFinishTimer);
     state.loaderFinishTimer = setTimeout(() => {
       state.loaderFinishTimer = 0;
-      if (state.chapterLoading || !allDisplayedPagesLoaded()) return;
+      if (state.chapterLoading || !allDisplayedPagesSettled()) return;
       if (!state.quietLoad) {
-        setStatus(`All pages loaded (${els.pages.querySelectorAll(".page-wrap").length}).`, "status-ok", 3600);
+        setStatus(`Page loading finished (${els.pages.querySelectorAll(".page-wrap").length} pages checked).`, "status-ok", 3600);
       }
       closeLoaderTab(true);
-    }, 350);
+    }, 3000);
   }
 
   function beginChapterLoad(quiet = false) {
