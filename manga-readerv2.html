@@ -1749,6 +1749,7 @@
     offlineDownloading: false,
     loaderWindow: null,
     loaderDoneTimer: 0,
+    loaderFinishTimer: 0,
     chapterLoading: false,
     chapterLoadDepth: 0,
     quietLoad: false,
@@ -5118,6 +5119,10 @@
   function openLoaderTab(quiet = false) {
     if (!loaderTabEnabled()) return null;
 
+    /* A new load cancels any pending "done" check from the previous one. */
+    clearTimeout(state.loaderFinishTimer);
+    state.loaderFinishTimer = 0;
+
     if (state.loaderWindow && !state.loaderWindow.closed) {
       try {
         state.loaderWindow.location.replace("about:blank");
@@ -5160,6 +5165,8 @@
   function closeLoaderTab(showDone = true) {
     const win = state.loaderWindow;
     state.loaderWindow = null;
+    clearTimeout(state.loaderFinishTimer);
+    state.loaderFinishTimer = 0;
     clearTimeout(state.loaderDoneTimer);
     state.loaderDoneTimer = 0;
     if (!win || win.closed) return;
@@ -5173,8 +5180,8 @@
       return;
     }
 
-    /* Put the Done page in place first, then try to close. If closing is
-       refused, the user is left with Done instead of an empty tab. */
+    /* Show Done, then close it. If the browser refuses, keep the Done tab so
+       the next load can turn it back into the blank loader. */
     try {
       win.document.open();
       win.document.write(loaderDoneHtml());
@@ -5183,6 +5190,7 @@
       /* The tab is gone or the browser will not let us write to it. */
     }
 
+    state.loaderWindow = win;
     state.loaderDoneTimer = setTimeout(() => {
       state.loaderDoneTimer = 0;
       try {
@@ -5190,11 +5198,6 @@
       } catch {
         /* Leave the Done document in place. */
       }
-
-      /* Some browsers refuse to close script-opened tabs. Keep the Done tab so
-         the next page or chapter load turns it back into the blank loader
-         instead of piling up tabs. */
-      if (!win.closed && !state.loaderWindow) state.loaderWindow = win;
     }, 700);
   }
 
@@ -5204,13 +5207,19 @@
 
     return wraps.every((wrap) => {
       if (wrap.classList.contains("is-error")) return false;
+      if (wrap.dataset.retrying === "1") return false;
       const img = wrap.querySelector("img");
-      return Boolean(img && img.complete && img.naturalWidth > 0);
+      if (!img || img.dataset.blobPending === "1") return false;
+      return img.complete && img.naturalWidth > 0;
     });
   }
 
   function maybeFinishLoaderTab() {
-    if (state.chapterLoading) return;
+    if (state.chapterLoading) {
+      clearTimeout(state.loaderFinishTimer);
+      state.loaderFinishTimer = 0;
+      return;
+    }
 
     const win = state.loaderWindow;
     if (!win) return;
@@ -5219,12 +5228,22 @@
       return;
     }
 
-    if (allDisplayedPagesLoaded()) {
+    if (!allDisplayedPagesLoaded()) {
+      clearTimeout(state.loaderFinishTimer);
+      state.loaderFinishTimer = 0;
+      return;
+    }
+
+    /* Give late image events and retries a short window to settle before Done. */
+    if (state.loaderFinishTimer) return;
+    state.loaderFinishTimer = setTimeout(() => {
+      state.loaderFinishTimer = 0;
+      if (state.chapterLoading || !allDisplayedPagesLoaded()) return;
       if (!state.quietLoad) {
         setStatus(`All pages loaded (${els.pages.querySelectorAll(".page-wrap").length}).`, "status-ok", 3600);
       }
       closeLoaderTab(true);
-    }
+    }, 350);
   }
 
   function beginChapterLoad(quiet = false) {
@@ -5242,7 +5261,7 @@
     state.chapterLoading = false;
 
     if (!els.pages.querySelector(".page-wrap")) {
-      closeLoaderTab(false);
+      closeLoaderTab(true);
       return;
     }
 
