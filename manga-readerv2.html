@@ -6896,7 +6896,13 @@
 
   async function scanChapterPages(chapterValue, runId, clearExisting, { fast = false } = {}) {
     const maxPages = Math.max(1, Math.min(300, parseInt(els.maxPages.value, 10) || 60));
-    const missLimit = Math.max(1, Math.min(30, parseInt(els.missLimit.value, 10) || 5));
+    const configuredMissLimit = Math.max(1, Math.min(30, parseInt(els.missLimit.value, 10) || 5));
+    /* Google proxy responses can intermittently miss during a six-page burst.
+       In G-only mode, require two full batches of misses before treating them
+       as the end of the chapter; keep the normal setting for every other mode. */
+    const missLimit = imageProxyMode() === "g-only"
+      ? Math.max(configuredMissLimit, PAGE_CONCURRENCY * 2)
+      : configuredMissLimit;
     const startPage = els.pageBox.value.trim() || "1";
     const pad = els.pagePad.value;
     const label = chapterCode(chapterValue);
@@ -7230,12 +7236,14 @@
       const result = await scanChapterPages(chapterValue, runId, clearExisting, { fast });
       if (result.cancelled) return result;
 
-      if (result.found === 0) {
-        /* Mixed approach: when every pattern URL fails, read the exact page
-           images from the chapter page before giving up. */
+      /* A single hit usually means a burst of transient misses cut the pattern
+         scan short. Check the exact chapter list before accepting that count. */
+      if (result.found <= 1) {
         const recovered = await loadExactPagesFallback(chapterValue, runId, clearExisting);
         if (recovered) return recovered;
+      }
 
+      if (result.found === 0) {
         if (!quiet) {
           if (clearExisting) {
             showEmptyMessage(
