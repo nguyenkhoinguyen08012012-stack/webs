@@ -1750,6 +1750,7 @@
     loaderWindow: null,
     loaderDoneTimer: 0,
     chapterLoading: false,
+    chapterLoadDepth: 0,
     quietLoad: false,
     workingRoute: ""
   };
@@ -3931,6 +3932,10 @@
     const saved = sanitizeProgress(readProgressMap()[state.activeGroup]);
     if (!saved) return false;
 
+    /* Resume is a chapter load too: the blank loader must exist before the
+       chapter-list refresh and the first page probe. */
+    beginChapterLoad(true);
+
     els.chapterBox.value = saved.chapter || els.chapterBox.value;
     els.pageBox.value = saved.pageCode || String(saved.page);
     updatePreview();
@@ -3999,6 +4004,7 @@
       setStatus(`Resumed chapter ${label} — page ${saved.page}.`, "status-ok", 5200);
     }).catch(() => {});
 
+    endChapterLoad();
     return true;
   }
 
@@ -4063,6 +4069,7 @@
     state.fullListBusy = "";
     state.fullListPending = null;
     state.chapterLoading = false;
+    state.chapterLoadDepth = 0;
     state.workingRoute = "";
     closeLoaderTab(false);
     els.linkResults.hidden = true;
@@ -5221,11 +5228,17 @@
   }
 
   function beginChapterLoad(quiet = false) {
+    /* Nested load steps (link -> chapter -> pages) share one loader tab. */
+    if (state.chapterLoadDepth === 0) state.quietLoad = quiet;
+    state.chapterLoadDepth += 1;
     state.chapterLoading = true;
     openLoaderTab(quiet);
   }
 
   function endChapterLoad() {
+    state.chapterLoadDepth = Math.max(0, state.chapterLoadDepth - 1);
+    if (state.chapterLoadDepth > 0) return;
+
     state.chapterLoading = false;
 
     if (!els.pages.querySelector(".page-wrap")) {
@@ -5983,6 +5996,8 @@
   }
 
   async function openChapterFromLink(chapter, { series = null, index = -1, append = false } = {}) {
+    /* A link load starts here, before the offline lookup or any HTML fetch. */
+    beginChapterLoad(false);
     const runId = beginRun();
     state.cancelAutoNext = false;
     els.linkBtn.disabled = true;
@@ -6267,6 +6282,7 @@
       return { cancelled: false, found: 0, error: true };
     } finally {
       if (runId === state.runId) setBusy(false);
+      endChapterLoad();
       els.linkBtn.disabled = false;
     }
   }
@@ -6292,6 +6308,8 @@
   }
 
   async function openSeriesFromLink(parsed, { append = false } = {}) {
+    /* The blank tab must exist before the series HTML request. */
+    beginChapterLoad(false);
     const runId = beginRun();
     els.linkBtn.disabled = true;
 
@@ -6378,6 +6396,7 @@
       return { cancelled: false, found: 0, error: true };
     } finally {
       if (runId === state.runId) setBusy(false);
+      endChapterLoad();
       els.linkBtn.disabled = false;
     }
   }
@@ -6617,8 +6636,16 @@
       state.searchActiveQuery = "";
       hideLinkResults();
       els.linkInput.value = parsed.url;
-      if (parsed.kind === "series") await openSeriesFromLink(parsed);
-      else await openChapterFromLink({ url: parsed.url, label: "" });
+
+      /* Open the loader before any link lookup starts. The chapter/series
+         functions add their own nested load scope. */
+      beginChapterLoad(false);
+      try {
+        if (parsed.kind === "series") await openSeriesFromLink(parsed);
+        else await openChapterFromLink({ url: parsed.url, label: "" });
+      } finally {
+        endChapterLoad();
+      }
       return;
     }
 
@@ -6766,6 +6793,7 @@
     state.linkAbort = null;
     cancelProbes();
     state.chapterLoading = false;
+    state.chapterLoadDepth = 0;
     closeLoaderTab(false);
     setBusy(false);
     els.linkBtn.disabled = false;
@@ -7089,12 +7117,13 @@
   }
 
   async function loadPages(clearExisting = true, { quiet = false, fast = false } = {}) {
+    /* The blank tab exists before the save, the first probe or any fetch. */
+    beginChapterLoad(quiet);
+    state.quietLoad = quiet;
     flushSave();
 
-    state.quietLoad = quiet;
     const chapterValue = els.chapterBox.value.trim() || "1";
     const label = chapterCode(chapterValue);
-    beginChapterLoad(quiet);
 
     /* Without a connection, read straight from the offline library. */
     if (navigator.onLine === false) {
@@ -7302,59 +7331,74 @@
   }
 
   async function prevChapter() {
-    flushSave();
-    state.cancelAutoNext = true;
+    /* A chapter change can wait on the full list; the loader opens first. */
+    beginChapterLoad(false);
+    try {
+      flushSave();
+      state.cancelAutoNext = true;
 
-    await ensureChapterListReady();
+      await ensureChapterListReady();
 
-    const fast = await fastStepChapter(1, false);
-    if (fast === "exhausted") {
-      setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
-      return;
+      const fast = await fastStepChapter(1, false);
+      if (fast === "exhausted") {
+        setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
+        return;
+      }
+      if (fast) return fast;
+
+      const linked = await stepLinkedChapter(1, false);
+      if (linked) return;
+
+      if (state.link?.chapters?.length) {
+        setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
+        return;
+      }
+
+      els.chapterBox.value = incrementTextNumber(els.chapterBox.value, -1, els.chapterPad.value);
+      els.pageBox.value = padNumberString(1, els.pagePad.value);
+      handleSettingChange();
+      await loadPages(true);
+    } finally {
+      endChapterLoad();
     }
-    if (fast) return fast;
-
-    const linked = await stepLinkedChapter(1, false);
-    if (linked) return;
-
-    if (state.link?.chapters?.length) {
-      setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
-      return;
-    }
-
-    els.chapterBox.value = incrementTextNumber(els.chapterBox.value, -1, els.chapterPad.value);
-    els.pageBox.value = padNumberString(1, els.pagePad.value);
-    handleSettingChange();
-    await loadPages(true);
   }
 
   async function nextChapter() {
-    flushSave();
+    /* A chapter change can wait on the full list; the loader opens first. */
+    beginChapterLoad(false);
+    try {
+      flushSave();
 
-    await ensureChapterListReady();
+      await ensureChapterListReady();
 
-    const fast = await fastStepChapter(-1, true);
-    if (fast === "exhausted") {
-      setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
-      return null;
+      const fast = await fastStepChapter(-1, true);
+      if (fast === "exhausted") {
+        setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
+        return null;
+      }
+      if (fast) return fast;
+
+      const linked = await stepLinkedChapter(-1, true);
+      if (linked) return linked;
+
+      if (state.link?.chapters?.length) {
+        setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
+        return null;
+      }
+
+      els.chapterBox.value = incrementTextNumber(els.chapterBox.value, 1, els.chapterPad.value);
+      els.pageBox.value = padNumberString(1, els.pagePad.value);
+      handleSettingChange();
+      return await loadPages(false);
+    } finally {
+      endChapterLoad();
     }
-    if (fast) return fast;
-
-    const linked = await stepLinkedChapter(-1, true);
-    if (linked) return linked;
-
-    if (state.link?.chapters?.length) {
-      setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
-      return null;
-    }
-
-    els.chapterBox.value = incrementTextNumber(els.chapterBox.value, 1, els.chapterPad.value);
-    els.pageBox.value = padNumberString(1, els.pagePad.value);
-    handleSettingChange();
-    return loadPages(false);
   }
 
   async function autoLoadNext() {
+    /* Keep one loader tab open across the whole batch. */
+    beginChapterLoad(false);
+
     const count = Math.max(1, Math.min(100, parseInt(els.autoNextCount.value, 10) || 1));
     els.autoNextCount.value = String(count);
     state.cancelAutoNext = false;
@@ -7388,17 +7432,28 @@
       }
     } finally {
       buttons.forEach((button) => { button.disabled = false; });
+      endChapterLoad();
     }
   }
 
   async function findLatestChapter() {
+    /* Latest-chapter scanning is a chapter load too, so open the loader before
+       any series or page probing. */
+    beginChapterLoad(false);
+
     flushSave();
     showPanel();
 
     if (state.link?.seriesUrl) {
       els.latestBtn.disabled = true;
       try {
-        if (await openLatestFromSeries()) return;
+        if (await openLatestFromSeries()) {
+          endChapterLoad();
+          return;
+        }
+      } catch (error) {
+        endChapterLoad();
+        throw error;
       } finally {
         els.latestBtn.disabled = false;
       }
@@ -7407,6 +7462,7 @@
     const startNumber = parseInt(els.chapterBox.value.trim() || "1", 10);
     if (!Number.isFinite(startNumber) || startNumber < 1) {
       setStatus("Chapter box must be a number for Latest Chapter.", "status-bad", 4200);
+      endChapterLoad();
       return;
     }
 
@@ -7425,7 +7481,10 @@
 
     try {
       while (offset <= scanLimit) {
-        if (runId !== state.runId) return;
+        if (runId !== state.runId) {
+          endChapterLoad();
+          return;
+        }
 
         const batchSize = Math.min(CHAPTER_CONCURRENCY, scanLimit - offset + 1);
         const offsets = Array.from({ length: batchSize }, (_, index) => offset + index);
@@ -7441,7 +7500,10 @@
           return { relative, chapterValue, exists };
         }));
 
-        if (runId !== state.runId) return;
+        if (runId !== state.runId) {
+          endChapterLoad();
+          return;
+        }
 
         results.sort((a, b) => a.relative - b.relative);
 
@@ -7461,10 +7523,14 @@
         if (latest && missedInRow >= missingLimit) break;
       }
 
-      if (runId !== state.runId) return;
+      if (runId !== state.runId) {
+        endChapterLoad();
+        return;
+      }
 
       if (!latest) {
         setStatus(`No chapter found in the next ${scanLimit} chapter(s).`, "status-bad", 6000);
+        endChapterLoad();
         return;
       }
 
@@ -7473,10 +7539,15 @@
       updatePreview();
       setStatus(`Latest chapter found: ${chapterCode(latest)}. Loading…`, "status-ok");
       await loadPages(true);
+    } catch (error) {
+      endChapterLoad();
+      throw error;
     } finally {
       els.latestBtn.disabled = false;
       if (runId === state.runId) setBusy(false);
     }
+
+    endChapterLoad();
   }
 
   function showEmptyMessage(title, detail, action = null) {
