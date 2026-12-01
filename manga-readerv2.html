@@ -5202,6 +5202,10 @@
   }
 
   function allDisplayedPagesLoaded() {
+    /* blobAllPages converts images sequentially; there can be a short gap
+       between images where no individual img has blobPending set. */
+    if ((state.blobAllPagesActive || 0) > 0) return false;
+
     const wraps = [...els.pages.querySelectorAll(".page-wrap")];
     if (!wraps.length) return false;
 
@@ -5349,27 +5353,32 @@
     els.imageLoadMode.value = "blob";
     scheduleSave();
     openLoaderTab(quiet);
+    state.blobAllPagesActive = (state.blobAllPagesActive || 0) + 1;
 
-    const images = [...els.pages.querySelectorAll(".page-wrap img")];
     let converted = 0;
-    for (const img of images) {
-      if (!img.isConnected || img.dataset.blobPending === "1") continue;
-      if (img.dataset.blob === "1" && img._blobObjectUrl && img.src === img._blobObjectUrl) continue;
-      const url = img.dataset.remote || img.currentSrc || img.src;
-      if (!url || /^(blob:|data:)/i.test(url)) continue;
-      if (await setImageSource(img, url)) converted += 1;
-    }
+    try {
+      const images = [...els.pages.querySelectorAll(".page-wrap img")];
+      for (const img of images) {
+        if (!img.isConnected || img.dataset.blobPending === "1") continue;
+        if (img.dataset.blob === "1" && img._blobObjectUrl && img.src === img._blobObjectUrl) continue;
+        const url = img.dataset.remote || img.currentSrc || img.src;
+        if (!url || /^(blob:|data:)/i.test(url)) continue;
+        if (await setImageSource(img, url)) converted += 1;
+      }
 
-    if (!quiet) {
-      setStatus(
-        converted
-          ? `Blobbed ${converted} page${converted === 1 ? "" : "s"}.`
-          : "All displayed pages are already Blob URLs.",
-        "status-ok"
-      );
+      if (!quiet) {
+        setStatus(
+          converted
+            ? `Blobbed ${converted} page${converted === 1 ? "" : "s"}.`
+            : "All displayed pages are already Blob URLs.",
+          "status-ok"
+        );
+      }
+      return converted;
+    } finally {
+      state.blobAllPagesActive = Math.max(0, (state.blobAllPagesActive || 1) - 1);
+      maybeFinishLoaderTab();
     }
-    maybeFinishLoaderTab();
-    return converted;
   }
 
   /* Ordered URLs to try for one image. `originalUrl` is always the source URL,
@@ -6896,13 +6905,7 @@
 
   async function scanChapterPages(chapterValue, runId, clearExisting, { fast = false } = {}) {
     const maxPages = Math.max(1, Math.min(300, parseInt(els.maxPages.value, 10) || 60));
-    const configuredMissLimit = Math.max(1, Math.min(30, parseInt(els.missLimit.value, 10) || 5));
-    /* Google proxy responses can intermittently miss during a six-page burst.
-       In G-only mode, require two full batches of misses before treating them
-       as the end of the chapter; keep the normal setting for every other mode. */
-    const missLimit = imageProxyMode() === "g-only"
-      ? Math.max(configuredMissLimit, PAGE_CONCURRENCY * 2)
-      : configuredMissLimit;
+    const missLimit = Math.max(1, Math.min(30, parseInt(els.missLimit.value, 10) || 5));
     const startPage = els.pageBox.value.trim() || "1";
     const pad = els.pagePad.value;
     const label = chapterCode(chapterValue);
@@ -7077,7 +7080,7 @@
      mirror it points at. The chapter page (and its /images gallery) still lists
      the exact page URLs, so use that list as a fallback instead of showing no
      pages. */
-  async function loadExactPagesFallback(chapterValue, runId, clearExisting) {
+  async function loadExactPagesFallback(chapterValue, runId, clearExisting, { minimumPages = 0 } = {}) {
     const link = state.link;
     const { number, sameChapter, listed, chapterUrl } = chapterUrlForNumber(chapterValue);
     if (!chapterUrl) return null;
@@ -7092,6 +7095,7 @@
     if (result.cancelled) return { cancelled: true, found: 0, chapter: chapterValue };
 
     const pages = result.pages;
+    if (pages.length < minimumPages) return null;
     const info = result.info;
 
     const chapterLabel = (sameChapter ? state.link?.chapterLabel : "") || listed?.label || info?.chapterLabel || "";
@@ -7235,6 +7239,16 @@
     try {
       const result = await scanChapterPages(chapterValue, runId, clearExisting, { fast });
       if (result.cancelled) return result;
+
+      /* In G-only mode, prefer WeebCentral's exact page list when available.
+         The numbered mirror scan can miss an occasional page near the chapter end
+         even after retries. Never replace a fuller scan with a shorter exact list. */
+      if (imageProxyMode() === "g-only" && chapterUrlForNumber(chapterValue).chapterUrl) {
+        const recovered = await loadExactPagesFallback(
+          chapterValue, runId, clearExisting, { minimumPages: result.found }
+        );
+        if (recovered) return recovered;
+      }
 
       /* A single hit usually means a burst of transient misses cut the pattern
          scan short. Check the exact chapter list before accepting that count. */
