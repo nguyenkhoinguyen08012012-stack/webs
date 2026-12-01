@@ -472,6 +472,19 @@
     .actions { margin-top: 2px; }
     .actions button { min-height: 42px; }
 
+    #helpBtn {
+      background: linear-gradient(150deg, #fbbf24, #f59e0b);
+      border-color: #fcd34d;
+      color: #1f1300;
+      font-weight: 900;
+      box-shadow: 0 5px 16px rgba(245, 158, 11, .28);
+    }
+
+    #helpBtn:hover:not(:disabled) {
+      background: linear-gradient(150deg, #fcd34d, #fbbf24);
+      border-color: #fde68a;
+    }
+
     #copyPreviewBtn,
     #testBtn { border-color: var(--line); }
 
@@ -620,43 +633,6 @@
     .page-wrap img:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 3px;
-    }
-
-    .page-badge {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
-      display: flex;
-      gap: 5px;
-      align-items: center;
-      padding: 5px 9px;
-      border-radius: 999px;
-      background: rgba(8, 8, 12, .78);
-      border: 1px solid rgba(255, 255, 255, .12);
-      color: #d8d8e4;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .04em;
-      backdrop-filter: blur(8px);
-      pointer-events: none;
-    }
-
-    .page-badge .ch {
-      display: none;
-      color: #fbbf24;
-    }
-
-    /* Only spell out the chapter once several chapters share the screen. */
-    #pages.is-multi .page-badge .ch {
-      display: inline;
-      border-right: 1px solid rgba(255,255,255,.18);
-      padding-right: 5px;
-    }
-
-    .page-badge .src {
-      color: #67e8f9;
-      border-left: 1px solid rgba(255,255,255,.18);
-      padding-left: 5px;
     }
 
     .page-error {
@@ -892,6 +868,78 @@
       color: var(--muted);
     }
 
+    .quick-steps {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    .quick-step {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 12px 8px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .03);
+      text-align: center;
+    }
+
+    .quick-step .step-icon {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: rgba(96, 165, 250, .12);
+      color: #93c5fd;
+    }
+
+    .quick-step .step-icon svg {
+      width: 21px;
+      height: 21px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .quick-step b { font-size: 13px; }
+    .quick-step small { color: var(--muted); font-size: 11px; line-height: 1.3; }
+
+    .step-arrow {
+      align-self: center;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .quick-start {
+      width: 100%;
+      min-height: 48px;
+      margin-top: 12px;
+      font-weight: 800;
+    }
+
+    .quick-mini {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .quick-mini span {
+      flex: 1;
+      text-align: center;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
     .help-footer {
       padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
       border-top: 1px solid var(--line);
@@ -927,6 +975,27 @@
       font-weight: 700;
       min-width: 120px;
     }
+
+    .lightbox-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .lightbox-link {
+      display: block;
+      max-width: min(70vw, 760px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .lightbox-link:hover { text-decoration: underline; }
 
     .lightbox-actions {
       display: flex;
@@ -1007,6 +1076,10 @@
       .help-title { font-size: 18px; }
       .help-grid { grid-template-columns: 1fr; }
       .quick-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quick-steps { flex-direction: column; }
+      .step-arrow { transform: rotate(90deg); }
+      .quick-step { flex-direction: row; justify-content: flex-start; text-align: left; gap: 10px; }
+      .quick-step .step-icon { flex: 0 0 38px; }
       .help-close, .help-footer button { min-height: 48px; }
     }
 
@@ -1025,6 +1098,7 @@
       .help-section h3 { font-size: 14px; }
       .help-section p { font-size: 13px; }
       .lightbox-bar { padding: 8px; }
+      .lightbox-link { max-width: calc(100vw - 24px); }
       .lightbox-actions { width: 100%; }
       .lightbox-actions button, .lightbox-actions a.btn { flex: 1 1 auto; font-size: 12px; padding: 8px; }
     }
@@ -1091,6 +1165,7 @@
           <input id="autoNextCount" class="tiny" type="number" min="1" max="100" value="5" aria-label="Chapters to auto load">
         </label>
         <button id="autoNextBtn" class="good" type="button">Load Next</button>
+        <button id="blobAllBtn" class="good" type="button">Blob all pages</button>
         <button id="stopBtn" type="button" disabled>Stop</button>
         <button id="helpBtn" type="button">How to Use</button>
         <button id="clearBtn" type="button">Clear</button>
@@ -1110,7 +1185,7 @@
           <button id="offlineClearBtn" class="danger" type="button">Clear offline</button>
         </div>
         <input id="importFolderInput" type="file" webkitdirectory multiple hidden>
-        <div class="chapter-picker-hint">Every chapter you open is saved on this device automatically, so it can open again without Wi-Fi. “Download all loaded chapters” fills in missing pages. “Download to folder” asks you to choose a destination folder. If your browser cannot write to a folder, the reader prepares a ZIP backup; click the download link shown below if the automatic download does not start. Unzip the ZIP before using “Import folder”. Image files are checked by their actual file type before they are added, so an HTML error page is not mistaken for an image.</div>
+        <div class="chapter-picker-hint">Chapters are saved on this device for offline reading.</div>
         <div id="backupStatus" class="chapter-picker-hint" hidden></div>
       </div>
 
@@ -1170,14 +1245,31 @@
               </select>
             </div>
             <div class="row">
+              <label for="imageLoadMode">Image loading</label>
+              <select id="imageLoadMode" title="Load page images as Blob URLs or direct URLs">
+                <option value="blob" selected>Blob — fetch first (default)</option>
+                <option value="direct">Direct — use image URL</option>
+              </select>
+              <span class="chapter-picker-hint">Blob downloads each page before showing it; falls back to Direct when blocked.</span>
+            </div>
+            <div class="row">
               <label for="imageProxyMode">Image proxy</label>
               <select id="imageProxyMode" title="Retry blocked images through a public image proxy">
                 <option value="auto" selected>Auto — direct, then proxy</option>
                 <option value="proxy-first">Proxy first, then direct</option>
                 <option value="proxy-only">Proxy only</option>
+                <option value="g-only">G only — all pages through Google (G)</option>
                 <option value="off">Off — direct only</option>
               </select>
-              <span class="chapter-picker-hint">On networks that block the image host, pages retry through Google (G), then P1/P2 (shown in the page badge). Works for pattern URLs and exact chapter pages.</span>
+              <span class="chapter-picker-hint">Retries blocked images through a proxy.</span>
+            </div>
+            <div class="row">
+              <label for="loaderTab">Loader tab</label>
+              <select id="loaderTab" title="Open a blank tab while a chapter loads and keep retrying failed pages">
+                <option value="on" selected>On — blank tab, retry all (default)</option>
+                <option value="off">Off — load in this page only</option>
+              </select>
+              <span class="chapter-picker-hint">Keeps retrying until every page in the chapter is ready.</span>
             </div>
           </div>
 
@@ -1263,7 +1355,10 @@
 
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Page preview" hidden>
     <div class="lightbox-bar">
-      <div id="lightboxCaption" class="lightbox-caption">Page</div>
+      <div class="lightbox-info">
+        <div id="lightboxCaption" class="lightbox-caption">Page</div>
+        <a id="lbLink" class="lightbox-link" href="#" target="_blank" rel="noopener noreferrer" title="Original image link"></a>
+      </div>
       <div class="lightbox-actions">
         <button id="lbPrev" type="button">← Prev</button>
         <button id="lbNext" type="button">Next →</button>
@@ -1296,31 +1391,27 @@
       </div>
 
       <div id="quickHelpContent" class="help-content">
-        <section class="help-section">
-          <h3>Fastest way to read</h3>
-          <p>Paste a WeebCentral chapter or series link into <b>Open from WeebCentral</b>, then tap <b>Open / Search</b>. A series link opens its newest chapter; a chapter link opens that exact chapter.</p>
-          <p>Pages appear first. The <b>Chapters</b> picker fills in a moment later, once the complete list has loaded.</p>
-          <p>No link yet? Type the series title in the same box. Results update as you type, and the closest match is highlighted at the top; pick a cover to open that series.</p>
-          <p>After a series opens, use the <b>Chapters</b> picker to jump to any chapter. <b>Refresh</b> re-fetches the complete chapter list.</p>
-          <p>Using a different image host? Open <b>Source pattern &amp; scan settings</b> and fill in the URL fields.</p>
-        </section>
-        <section class="help-section">
-          <h3>Fast navigation</h3>
-          <p><b>Previous Chapter</b> opens the older chapter and replaces the view. <b>Next Chapter</b> opens the newer chapter and appends it. Enter a number in <b>Auto next</b> and tap <b>Load Next</b> to add several chapters automatically.</p>
-        </section>
-        <section class="help-section">
-          <h3>Reader basics</h3>
-          <div class="quick-setup">
-            <div><b>Stop</b><span>Cancel a long scan safely.</span></div>
-            <div><b>Click a page</b><span>Open the zoomable lightbox.</span></div>
-            <div><b>Page HUD</b><span>See your current page while scrolling.</span></div>
-            <div><b>Backup retry</b><span>Failed pages try Source 2 automatically.</span></div>
+        <div class="quick-steps">
+          <div class="quick-step">
+            <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span>
+            <b>1. Paste</b>
+            <small>WeebCentral link or title</small>
           </div>
-        </section>
-        <section class="help-section">
-          <h3>Phone</h3>
-          <p>Tap <b>Menu</b> to open the controls. Scroll inside the menu. Use <b>Hide Panel</b> or tap outside to close it.</p>
-        </section>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <div class="quick-step">
+            <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>
+            <b>2. Open / Search</b>
+            <small>Pick a series or chapter</small>
+          </div>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <div class="quick-step">
+            <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 3v18"/></svg></span>
+            <b>3. Scroll to read</b>
+            <small>Tap a page to zoom</small>
+          </div>
+        </div>
+        <button id="quickStartBtn" class="btn quick-start" type="button">Paste link — open the menu</button>
+        <div class="quick-mini"><span>Menu = controls</span><span>Tap outside to close</span></div>
       </div>
 
       <div id="advancedHelpContent" class="help-content" hidden>
@@ -1358,7 +1449,11 @@
             <div><b>Latest scan</b><p>Maximum forward chapter range used by Latest Chapter.</p></div>
             <div><b>Missing chapters</b><p>Consecutive missing chapters allowed before the latest scan stops.</p></div>
             <div><b>Reader width</b><p>Maximum manga display width: Small, Normal, Large, or XL.</p></div>
-            <div><b>Image proxy</b><p>Auto tries the direct image URL first, then Google's image pipeline (G), then P1 (images.weserv.nl) and P2 (wsrv.nl) — no search is involved, the proxy just fetches the same image. Use “Proxy first” or “Proxy only” on networks that block the image host; “Off” disables it. Offline saves and downloads always keep the original URL.</p></div>
+            <div><b>Image loading</b><p>Default “Blob” downloads each page image first and displays it from a temporary Blob URL. Choose “Direct” to use the image URL straight from the host. Blob falls back to Direct if the browser cannot fetch the image; the change applies to pages loaded afterwards.</p></div>
+            <div><b>Blob all pages</b><p>Sets image loading to Blob and converts every displayed page to a Blob URL. It also runs automatically for new chapters while Blob mode is selected.</p></div>
+            <div><b>Resume</b><p>Only the chapter number and page number are saved. Reopening the reader reloads that chapter and returns to that page.</p></div>
+            <div><b>Image proxy</b><p>Auto tries the direct image URL first, then Google's image pipeline (G), then P1 (images.weserv.nl) and P2 (wsrv.nl) — no search is involved, the proxy just fetches the same image. Use “Proxy first” or “Proxy only” on networks that block the image host; choose “G only” to send every page through Google's pipeline (G); “Off” disables it. Offline saves and downloads always keep the original URL.</p></div>
+            <div><b>Loader tab</b><p>On by default. Opens a blank tab while a chapter loads and keeps retrying failed pages until every page is ready. The blank tab is not used to fetch pages. When loading finishes it closes the tab; if the browser refuses to close it, the tab changes to a Done page. Turn this off to load only in this page with the normal limited retries.</p></div>
 
             <div><b>Load / Filter Pages</b><p>Starts a fresh load from the current URL pattern and clears the current page list before scanning.</p></div>
             <div><b>Latest Chapter</b><p>Refreshes the linked series and opens its newest chapter. Without a link, it searches forward using the chapter pattern.</p></div>
@@ -1368,11 +1463,12 @@
             <div><b>Load Next</b><p>Repeats the Next Chapter action and waits for each chapter to finish before continuing.</p></div>
             <div><b>Stop</b><p>Cancels the active link lookup, scan, or auto-load chain.</p></div>
             <div><b>Clear</b><p>Stops the active loading run and removes all displayed pages.</p></div>
+            <div><b>How to Use</b><p>The gold button in the menu opens this guide in Quick Start mode. Use the Advanced Guide tab for every setting and shortcut.</p></div>
             <div><b>Hide Panel</b><p>Hides the settings menu for clean reading.</p></div>
             <div><b>Menu tab</b><p>Opens the settings menu. On phones it is touch-safe and the menu can scroll.</p></div>
 
-            <div><b>Page badge</b><p>Shows the page code and which source supplied it (S1, S2, or G/P1/P2 for the image proxy).</p></div>
             <div><b>Click a page</b><p>Opens the lightbox. Use Prev/Next, Fit, +/−, Open original, or Download.</p></div>
+            <div><b>Image link</b><p>Shown at the top of the lightbox for the current page. Tap it to open that exact image URL in a new tab.</p></div>
             <div><b>Reading HUD</b><p>Shows the current chapter, loaded page count and your page position.</p></div>
             <div><b>Failed page card</b><p>Tries the backup source automatically. If every source fails, use Retry.</p></div>
 
@@ -1383,10 +1479,6 @@
             <div><b>Esc</b><p>Hide the menu or close the guide/lightbox.</p></div>
             <div><b>?</b><p>Open this guide.</p></div>
           </div>
-        </section>
-        <section class="help-section">
-          <h3>About link lookup</h3>
-          <p>WeebCentral blocks direct browser requests, so link and title lookup is read through <b>r.jina.ai</b>. Only the page you request is sent; your saved settings stay in this browser. If lookup is slow or unavailable, paste a chapter link again or use the manual source pattern.</p>
         </section>
       </div>
 
@@ -1425,7 +1517,9 @@
     { name: "P1", prefix: "https://images.weserv.nl/?url=" },
     { name: "P2", prefix: "https://wsrv.nl/?url=" }
   ];
-  const PROXY_MODES = new Set(["auto", "proxy-first", "proxy-only", "off"]);
+  const PROXY_MODES = new Set(["auto", "proxy-first", "proxy-only", "g-only", "off"]);
+  const IMAGE_LOAD_MODES = new Set(["blob", "direct"]);
+  const IMAGE_FETCH_TIMEOUT_MS = 12000;
   /* Whole chapters are kept; storage pressure, not these numbers, decides eviction. */
   const OFFLINE_MAX_ITEMS = 20000;
   const OFFLINE_MAX_BYTES = 8 * 1024 * 1024 * 1024;
@@ -1436,13 +1530,14 @@
   const PROGRESS_MAX_PAGES = 300;
   const PROGRESS_MAX_GROUPS = 6;
   const PROGRESS_SAVE_DELAY = 700;
-  const SETTINGS_VERSION = 2;
+  const SETTINGS_VERSION = 3;
   const PAGE_CONCURRENCY = 6;
   const CHAPTER_CONCURRENCY = 4;
   const PROBE_TIMEOUT_MS = 8000;
   const WEEB_ORIGIN = "https://weebcentral.com";
   const WEEB_PROXY = "https://proxy.corsfix.com/?";
   const LINK_READER = "https://r.jina.ai/";
+  const GOOGLE_TRANSLATE = "https://translate.google.com/translate?sl=auto&tl=en&u=";
   const LINK_TIMEOUT_MS = 20000;
   const WEEB_TIMEOUT_MS = 12000;
   const SEARCH_TIMEOUT_MS = 7000;
@@ -1451,7 +1546,14 @@
   const LINK_CACHE_TTL = 10 * 60 * 1000;
   const SEARCH_CACHE_TTL = 5 * 60 * 1000;
   const SEARCH_CACHE_LIMIT = 40;
-  const LIVE_SEARCH_DELAY = 140;
+  const LIVE_SEARCH_DELAY = 260;
+  /* A failed page retries itself so a momentary network hiccup does not leave a dead
+     page in the middle of a chapter. The manual button still works after these run out. */
+  const AUTO_PAGE_RETRIES = 3;
+  /* While scrolling, refresh up to this many upcoming pages that are stuck or failed. */
+  const LOOKAHEAD_PAGES = 4;
+  const LOOKAHEAD_STALE_MS = 4000;
+  const LOOKAHEAD_COOLDOWN_MS = 5000;
 
   const els = {
     panel: $("controlPanel"),
@@ -1494,7 +1596,9 @@
     latestScanLimit: $("latestScanLimit"),
     latestMissLimit: $("latestMissLimit"),
     width: $("width"),
+    imageLoadMode: $("imageLoadMode"),
     imageProxyMode: $("imageProxyMode"),
+    loaderTab: $("loaderTab"),
     previewUrl: $("previewUrl"),
     copyPreviewBtn: $("copyPreviewBtn"),
     testBtn: $("testBtn"),
@@ -1504,6 +1608,7 @@
     nextChapterBtn: $("nextChapterBtn"),
     autoNextCount: $("autoNextCount"),
     autoNextBtn: $("autoNextBtn"),
+    blobAllBtn: $("blobAllBtn"),
     stopBtn: $("stopBtn"),
     clearBtn: $("clearBtn"),
     hidePanelBtn: $("hidePanelBtn"),
@@ -1526,6 +1631,7 @@
     lightboxImg: $("lightboxImg"),
     lightboxCaption: $("lightboxCaption"),
     lightboxStage: $("lightboxStage"),
+    lbLink: $("lbLink"),
     lbPrev: $("lbPrev"),
     lbNext: $("lbNext"),
     lbZoomOut: $("lbZoomOut"),
@@ -1541,6 +1647,7 @@
     quickHelpTab: $("quickHelpTab"),
     advancedHelpTab: $("advancedHelpTab"),
     quickHelpContent: $("quickHelpContent"),
+    quickStartBtn: $("quickStartBtn"),
     advancedHelpContent: $("advancedHelpContent"),
     helpTitle: $("helpTitle"),
     helpSubtitle: $("helpSubtitle")
@@ -1549,7 +1656,7 @@
   const SETTING_KEYS = [
     "base1", "base2", "chapterBox", "chapterPad", "separator", "pageBox",
     "pagePad", "suffix", "maxPages", "missLimit", "retryCount", "retryWait",
-    "latestScanLimit", "latestMissLimit", "width", "imageProxyMode", "link"
+    "latestScanLimit", "latestMissLimit", "width", "imageLoadMode", "imageProxyMode", "loaderTab", "link"
   ];
 
   const NUMBER_LIMITS = {
@@ -1582,7 +1689,9 @@
       latestScanLimit: "300",
       latestMissLimit: "10",
       width: "920",
+      imageLoadMode: "blob",
       imageProxyMode: "auto",
+      loaderTab: "on",
       link: ""
     }
   };
@@ -1603,7 +1712,9 @@
     latestScanLimit: "300",
     latestMissLimit: "10",
     width: "920",
+    imageLoadMode: "blob",
     imageProxyMode: "auto",
+    loaderTab: "on",
     link: ""
   };
 
@@ -1617,6 +1728,9 @@
     lightboxIndex: -1,
     zoom: 0,
     hudFrame: 0,
+    lookaheadTimer: 0,
+    lastLookaheadIndex: -1,
+    lastLookaheadCount: 0,
     lastFocus: null,
     link: null,
     linkAbort: null,
@@ -1632,7 +1746,14 @@
     fullListPending: null,
     progressTimer: null,
     progressSig: "",
-    offlineDownloading: false
+    offlineDownloading: false,
+    loaderWindow: null,
+    loaderDoneTimer: 0,
+    loaderFinishTimer: 0,
+    chapterLoading: false,
+    chapterLoadDepth: 0,
+    quietLoad: false,
+    workingRoute: ""
   };
 
   const probeImages = new Set();
@@ -1673,7 +1794,9 @@
     }
 
     if (!WIDTHS.has(group.width)) group.width = "920";
+    if (!IMAGE_LOAD_MODES.has(group.imageLoadMode)) group.imageLoadMode = "blob";
     if (!PROXY_MODES.has(group.imageProxyMode)) group.imageProxyMode = "auto";
+    if (group.loaderTab !== "off") group.loaderTab = "on";
     if (parseInt(group.maxPages, 10) < 60) group.maxPages = "60";
     group.chapterBox = group.chapterBox.trim() || "1";
     group.pageBox = group.pageBox.trim() || "1";
@@ -1732,7 +1855,7 @@
     }
   }
 
-  /* ---------- reading progress (chapter, loaded pages, position) ---------- */
+  /* ---------- reading progress (chapter number, page number, position) ---------- */
 
   function readProgressMap() {
     try {
@@ -3559,42 +3682,26 @@
   function sanitizeProgress(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
 
-    const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
-    const rawCodes = Array.isArray(raw.codes) ? raw.codes : [];
-    const rawChapters = Array.isArray(raw.chapters) ? raw.chapters : null;
     const chapter = cleanText(raw.chapter, 40);
+    if (!chapter) return null;
 
-    /* Keep pages, codes and chapter labels aligned before trimming. */
-    const rows = [];
-    rawPages.forEach((url, i) => {
-      if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
-      rows.push({ url, code: cleanText(rawCodes[i], 16), chapter: cleanText(rawChapters?.[i], 40) });
-    });
-    if (!rows.length) return null;
-
-    /* Overflow keeps the newest pages (reading moves forward), not the oldest. */
-    const dropped = Math.max(0, rows.length - PROGRESS_MAX_PAGES);
-    const kept = rows.slice(dropped);
-
-    const pages = kept.map((row) => row.url);
-    const codes = kept.map((row) => row.code);
-    const chapters = rawChapters
-      ? kept.map((row) => row.chapter)
-      : inferPageChapters(rows.map((row) => row.url), rows.map((row) => row.code), chapter).slice(dropped);
-
-    const index = Math.max(0, Math.min(pages.length - 1, (parseInt(raw.index, 10) || 0) - dropped));
+    /* Old entries stored every page URL. New entries store only the chapter and
+       the page number/code; both resume by reloading the chapter. */
+    const rawCodes = Array.isArray(raw.codes) ? raw.codes : [];
+    const oldIndex = Math.max(0, parseInt(raw.index, 10) || 0);
+    const code = cleanText(raw.pageCode || raw.pageBox || rawCodes[oldIndex], 16);
+    const numeric = parseInt(code, 10);
+    const page = Math.max(1, parseInt(raw.page, 10) || (Number.isFinite(numeric) ? numeric : oldIndex + 1));
 
     return {
       group: cleanText(raw.group, 80),
       chapter,
       label: cleanText(raw.label, 40),
-      chapters,
       seriesUrl: /^https?:\/\//i.test(raw.seriesUrl || "") ? cleanText(raw.seriesUrl, 500) : "",
       seriesName: cleanText(raw.seriesName, 90),
       chapterUrl: /^https?:\/\//i.test(raw.chapterUrl || "") ? cleanText(raw.chapterUrl, 500) : "",
-      index,
-      pages,
-      codes,
+      page,
+      pageCode: code || String(page),
       at: Number(raw.at) || 0
     };
   }
@@ -3622,53 +3729,40 @@
     const wraps = [...els.pages.querySelectorAll(".page-wrap")];
     if (!wraps.length) return null;
 
-    const pages = [];
-    const codes = [];
-    const chapters = [];
-
-    wraps.forEach((wrap) => {
-      const img = wrap.querySelector("img");
-      /* Offline pages use a blob: src; the remote URL is the one worth saving. */
-      const remote = img?.dataset.remote || "";
-      const source = img?.getAttribute("src") || "";
-      const url = /^https?:\/\//i.test(remote) ? remote : (/^https?:\/\//i.test(source) ? source : "");
-      if (!url) return;
-      pages.push(url);
-      codes.push(wrap.dataset.page || "");
-      /* An appended chapter mixed into the view keeps its own label. */
-      chapters.push(wrap.dataset.chapter || "");
-    });
-
-    if (!pages.length) return null;
+    /* Resume data is intentionally tiny: no page URLs, just where to reload. */
+    const index = Math.min(currentPageIndex(wraps), wraps.length - 1);
+    const code = cleanText(wraps[index]?.dataset.page || els.pageBox.value.trim(), 16);
+    const numeric = parseInt(code, 10);
+    const page = Number.isFinite(numeric) ? numeric : index + 1;
 
     return {
       group: state.activeGroup,
-      chapter: els.chapterBox.value,
+      chapter: els.chapterBox.value.trim() || "1",
       label: chapterCode(),
-      chapters,
       seriesUrl: state.link?.seriesUrl || "",
       seriesName: state.link?.seriesName || "",
       chapterUrl: state.link?.chapterUrl || "",
-      index: Math.min(currentPageIndex(wraps), pages.length - 1),
-      pages,
-      codes,
+      page,
+      pageCode: code || padNumberString(String(page), els.pagePad.value),
       at: Date.now()
     };
+  }
+
+  function progressSignature(data) {
+    return [
+      data.group,
+      data.chapter,
+      data.page,
+      data.pageCode,
+      data.chapterUrl
+    ].join("|");
   }
 
   function saveProgress(force = false) {
     const data = captureProgress();
     if (!data) return;
 
-    const sig = [
-      data.group,
-      data.chapter,
-      data.index,
-      data.pages.length,
-      data.pages[0],
-      data.chapters[0],
-      data.chapters[data.chapters.length - 1]
-    ].join("|");
+    const sig = progressSignature(data);
     if (!force && sig === state.progressSig) return;
     state.progressSig = sig;
 
@@ -3839,28 +3933,18 @@
     const saved = sanitizeProgress(readProgressMap()[state.activeGroup]);
     if (!saved) return false;
 
+    /* Resume is a chapter load too: the blank loader must exist before the
+       chapter-list refresh and the first page probe. */
+    beginChapterLoad(true);
+
     els.chapterBox.value = saved.chapter || els.chapterBox.value;
-    if (saved.codes[saved.index]) els.pageBox.value = saved.codes[saved.index];
+    els.pageBox.value = saved.pageCode || String(saved.page);
     updatePreview();
-
-    els.pages.replaceChildren();
-    saved.pages.forEach((url, i) => {
-      addPage(
-        { url, sourceIndex: 1 },
-        {
-          chapter: saved.chapters?.[i] || saved.chapter || "1",
-          pageCode: saved.codes[i] || padNumberString(String(i + 1), els.pagePad.value),
-          exact: true
-        }
-      );
-    });
-
+    clearPagesNode();
     updateHud();
-    scrollToRestoredPage(saved);
-    queueChapterOfflinePages();
 
-    /* Rebuild the chapter picker for the same series, so it is there after a restart.
-       The cached copy renders immediately; the network only refreshes it. */
+    /* Rebuild the chapter picker before loading, so the resumed chapter keeps
+       its series link. The cached copy renders now; the network only refreshes it. */
     const chapterNumber = parseFloat(saved.chapter);
     const cached = cachedSeriesFor(saved);
 
@@ -3874,8 +3958,8 @@
         chapters,
         fullList: cached.entry.fullList === true,
         chapterIndex: index,
-        chapterUrl: index >= 0 ? chapters[index].url || "" : "",
-        chapterLabel: index >= 0 ? chapters[index].label || "" : saved.label || "",
+        chapterUrl: (index >= 0 ? chapters[index].url : "") || saved.chapterUrl,
+        chapterLabel: (index >= 0 ? chapters[index].label : "") || saved.label || "",
         chapterNumber: index >= 0 ? chapters[index].number : (Number.isFinite(chapterNumber) ? chapterNumber : null)
       };
 
@@ -3892,7 +3976,7 @@
         chapters: [],
         fullList: false,
         chapterIndex: -1,
-        chapterUrl: "",
+        chapterUrl: saved.chapterUrl,
         chapterLabel: saved.label || "",
         chapterNumber: Number.isFinite(chapterNumber) ? chapterNumber : null
       };
@@ -3903,20 +3987,25 @@
 
     if (!state.link) restoreLastSeriesPicker(saved);
 
-    const sigChapters = Array.isArray(saved.chapters) ? saved.chapters : [];
-    state.progressSig = [
-      saved.group,
-      saved.chapter,
-      saved.index,
-      saved.pages.length,
-      saved.pages[0],
-      sigChapters[0],
-      sigChapters[sigChapters.length - 1]
-    ].join("|");
+    state.progressSig = progressSignature({
+      group: saved.group,
+      chapter: saved.chapter,
+      page: saved.page,
+      pageCode: saved.pageCode,
+      chapterUrl: saved.chapterUrl
+    });
 
     const label = saved.label || chapterCode(saved.chapter);
-    const page = saved.codes[saved.index] || saved.index + 1;
-    setStatus(`Resumed chapter ${label} — page ${page}.`, "status-ok", 5200);
+    /* Reload the chapter instead of restoring a saved list of page URLs. */
+    void loadPages(true, { quiet: true, fast: true }).then(() => {
+      const wraps = [...els.pages.querySelectorAll(".page-wrap")];
+      if (!wraps.length) return;
+      const index = Math.max(0, wraps.findIndex((wrap) => (wrap.dataset.page || "") === saved.pageCode));
+      scrollToRestoredPage({ index });
+      setStatus(`Resumed chapter ${label} — page ${saved.page}.`, "status-ok", 5200);
+    }).catch(() => {});
+
+    endChapterLoad();
     return true;
   }
 
@@ -3980,6 +4069,10 @@
     state.listAbort = null;
     state.fullListBusy = "";
     state.fullListPending = null;
+    state.chapterLoading = false;
+    state.chapterLoadDepth = 0;
+    state.workingRoute = "";
+    closeLoaderTab(false);
     els.linkResults.hidden = true;
     els.linkResults.replaceChildren();
     els.chapterFilter.value = "";
@@ -4216,7 +4309,23 @@
     }
   }
 
-  async function fetchCachedText(url, cacheKey, { controllerKey, timeoutMs, label, accept, headers = null }) {
+  function cacheLinkText(cacheKey, text) {
+    linkCache.set(cacheKey, { at: Date.now(), text });
+    while (linkCache.size > LINK_CACHE_LIMIT) {
+      linkCache.delete(linkCache.keys().next().value);
+    }
+  }
+
+  async function fetchCachedText(url, cacheKey, {
+    controllerKey,
+    timeoutMs,
+    label,
+    accept,
+    headers = null,
+    transform = null,
+    attempts = PROXY_RETRY_DELAYS.length + 1,
+    skipCooldown = false
+  }) {
     const cached = linkCache.get(cacheKey);
     if (cached) {
       if (Date.now() - cached.at <= LINK_CACHE_TTL) return cached.text;
@@ -4228,11 +4337,12 @@
     state[controllerKey] = controller;
 
     try {
-      for (let attempt = 0; attempt <= PROXY_RETRY_DELAYS.length; attempt += 1) {
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
         if (attempt > 0) await sleep(PROXY_RETRY_DELAYS[attempt - 1]);
 
-        /* If the proxy just rate-limited us, wait for the cooldown before trying again. */
-        const cooldown = proxyCooldownUntil - Date.now();
+        /* If the proxy just rate-limited us, wait for the cooldown before trying again.
+           The Google fallback skips this so it can run immediately. */
+        const cooldown = skipCooldown ? 0 : proxyCooldownUntil - Date.now();
         if (cooldown > 0) await sleep(cooldown);
         if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
 
@@ -4250,7 +4360,7 @@
             credentials: "omit",
             referrerPolicy: "no-referrer",
             headers: {
-              Accept: label === "WeebCentral proxy" ? "text/html" : "text/plain",
+              Accept: label === "WeebCentral proxy" || label === "Google reader" ? "text/html" : "text/plain",
               ...(headers || {})
             }
           });
@@ -4262,24 +4372,24 @@
             throw error;
           }
 
-          const text = await response.text();
+          let text = await response.text();
+          if (transform) text = transform(text);
           const invalid = accept(text);
           if (invalid) throw new Error(invalid);
 
-          linkCache.set(cacheKey, { at: Date.now(), text });
-          while (linkCache.size > LINK_CACHE_LIMIT) {
-            linkCache.delete(linkCache.keys().next().value);
-          }
+          cacheLinkText(cacheKey, text);
           return text;
         } catch (error) {
           if (timedOut) throw new Error(`${label} request timed out`);
           if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
 
           if (error.status === 429) {
-            proxyCooldownUntil = Math.max(proxyCooldownUntil, Date.now() + 1200 * (attempt + 1));
+            /* Honour the reader's retryAfter hint; it is often longer than our backoff. */
+            const wait = Math.max(1200 * (attempt + 1), Number(error.retryAfterMs) || 0);
+            proxyCooldownUntil = Math.max(proxyCooldownUntil, Date.now() + wait);
           }
 
-          if (!error.retryable || attempt >= PROXY_RETRY_DELAYS.length) throw error;
+          if (!error.retryable || attempt >= attempts - 1) throw error;
         } finally {
           clearTimeout(timer);
         }
@@ -4303,15 +4413,93 @@
     }
   }
 
-  function readerFetch(targetUrl, controllerKey = "linkAbort", { timeoutMs = LINK_TIMEOUT_MS, links = true } = {}) {
+  function readerAccept(value) {
+    const text = String(value || "");
+    if (!text.trim() || text.length < 40) return "reader returned an empty page";
+
+    /* Jina answers 429 rate limits with HTTP 200 and a small JSON body. Without
+       this check the error gets cached as if it were a real page. */
+    if (/^\s*\{/.test(text) && /RateLimitTriggeredError|"code"\s*:\s*429|"retryAfter"/i.test(text.slice(0, 600))) {
+      const seconds = Number((text.match(/"retryAfter"\s*:\s*(\d+(?:\.\d+)?)/i) || [])[1]) || 3;
+      const error = new Error("reader rate limit reached");
+      error.status = 429;
+      error.retryable = true;
+      error.retryAfterMs = Math.ceil(seconds * 1000);
+      throw error;
+    }
+    if (/^\s*\{/.test(text) && /"error"|"message"\s*:/i.test(text.slice(0, 300))) {
+      return "reader returned an error response";
+    }
+    return "";
+  }
+
+  /* Google wraps the reader page in HTML with the markdown inside <pre>. */
+  function extractReaderPre(html) {
+    try {
+      const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+      const pre = doc.querySelector("pre");
+      return pre ? (pre.textContent || "") : "";
+    } catch {
+      const match = String(html || "").match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
+      if (!match) return "";
+      const temp = document.createElement("textarea");
+      temp.innerHTML = match[1];
+      return temp.value;
+    }
+  }
+
+  function directReaderFetch(targetUrl, controllerKey, settings, attempts) {
     return fetchCachedText(`${LINK_READER}${targetUrl}`, `jina:${targetUrl}`, {
       controllerKey,
-      timeoutMs,
+      timeoutMs: settings.timeoutMs,
       label: "reader",
       /* Links summary keeps chapter ids and page image URLs that the plain markdown omits. */
-      headers: links ? { "X-With-Links-Summary": "true" } : null,
-      accept: (text) => (!text || text.length < 40 ? "reader returned an empty page" : "")
+      headers: settings.links ? { "X-With-Links-Summary": "true" } : null,
+      accept: readerAccept,
+      attempts
     });
+  }
+
+  function googleReaderFetch(targetUrl, controllerKey, settings) {
+    const wrapped = `${GOOGLE_TRANSLATE}${encodeURIComponent(`${LINK_READER}${targetUrl}`)}`;
+    return fetchCachedText(wrapped, `gjina:${targetUrl}`, {
+      controllerKey,
+      timeoutMs: settings.timeoutMs,
+      label: "Google reader",
+      /* Do not wait out the direct reader's rate-limit cooldown; this is the backup. */
+      skipCooldown: true,
+      attempts: 2,
+      transform: extractReaderPre,
+      accept: readerAccept
+    });
+  }
+
+  async function readerFetch(targetUrl, controllerKey = "linkAbort", options = {}) {
+    const settings = {
+      timeoutMs: options.timeoutMs || LINK_TIMEOUT_MS,
+      links: options.links !== false
+    };
+
+    try {
+      return await directReaderFetch(targetUrl, controllerKey, settings, 2);
+    } catch (error) {
+      if (error && error.name === "AbortError") throw error;
+
+      try {
+        const text = await googleReaderFetch(targetUrl, controllerKey, settings);
+        cacheLinkText(`jina:${targetUrl}`, text);
+        return text;
+      } catch (googleError) {
+        if (googleError && googleError.name === "AbortError") throw googleError;
+
+        /* Last resort: the original full retry chain for the direct reader route. */
+        try {
+          return await directReaderFetch(targetUrl, controllerKey, settings, PROXY_RETRY_DELAYS.length + 1);
+        } catch (_) {
+          throw error;
+        }
+      }
+    }
   }
 
   function weebFetch(targetUrl, controllerKey = "linkAbort", { timeoutMs = WEEB_TIMEOUT_MS } = {}) {
@@ -4658,18 +4846,24 @@
     const results = [];
     const seen = new Set();
 
-    for (const card of doc.querySelectorAll("article.bg-base-300")) {
-      const anchor = card.querySelector('a[href*="/series/"]');
-      if (!anchor) continue;
-
+    /* WeebCentral changes card class names occasionally; match on the series links
+       themselves so a markup tweak cannot silently empty the result list. */
+    for (const anchor of doc.querySelectorAll('a[href*="/series/"]')) {
       const parsed = parseWeebLink(anchor.getAttribute("href") || "");
       if (!parsed || parsed.kind !== "series" || seen.has(parsed.id)) continue;
+
+      const card = anchor.closest("article, li, div") || anchor;
+      const image = anchor.querySelector("img") || card.querySelector?.("img");
+      const cover = safeImageUrl(
+        image?.getAttribute("src") || image?.getAttribute("data-src") || image?.getAttribute("data-original") || ""
+      );
+
+      let name = (anchor.textContent || "").replace(/\s+/g, " ").trim();
+      if (!name) name = (image?.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+      name = name.replace(/^Official\s+/i, "").trim();
+      if (!name || CHAPTER_NAV_LABELS.test(name)) continue;
+
       seen.add(parsed.id);
-
-      const image = card.querySelector("img");
-      const cover = safeImageUrl(image?.getAttribute("src") || image?.getAttribute("data-src") || "");
-      const name = (anchor.textContent || "").replace(/\s+/g, " ").trim().replace(/^Official\s+/i, "").trim();
-
       results.push({ id: parsed.id, url: parsed.url, name: name || "Untitled", cover });
     }
 
@@ -4911,6 +5105,276 @@
     return PROXY_MODES.has(els.imageProxyMode?.value) ? els.imageProxyMode.value : "auto";
   }
 
+  function imageLoadMode() {
+    return IMAGE_LOAD_MODES.has(els.imageLoadMode?.value) ? els.imageLoadMode.value : "blob";
+  }
+
+  function loaderTabEnabled() {
+    return els.loaderTab?.value !== "off";
+  }
+
+  /* Keep a blank tab open while the chapter loads. It is never used to fetch
+     pages; it only absorbs a network block and gives the reader a place to show
+     the final Done state if the browser refuses to close it. */
+  function openLoaderTab(quiet = false) {
+    if (!loaderTabEnabled()) return null;
+
+    /* A new load cancels any pending "done" check from the previous one. */
+    clearTimeout(state.loaderFinishTimer);
+    state.loaderFinishTimer = 0;
+
+    if (state.loaderWindow && !state.loaderWindow.closed) {
+      try {
+        state.loaderWindow.location.replace("about:blank");
+        state.loaderWindow.document.title = "Loading manga…";
+      } catch {
+        /* The tab may have been navigated or closed by the user. */
+      }
+      return state.loaderWindow;
+    }
+
+    let win = null;
+    try {
+      win = window.open("about:blank", "_blank");
+    } catch {
+      win = null;
+    }
+
+    if (!win) {
+      if (!quiet) setStatus("Allow popups for the loader tab. Loading in this page instead.", "status-warn", 5000);
+      return null;
+    }
+
+    state.loaderWindow = win;
+    try {
+      win.document.title = "Loading manga…";
+    } catch {
+      /* A browser can hide a blank tab's document immediately. */
+    }
+    return win;
+  }
+
+  function loaderDoneHtml() {
+    return "<!doctype html><meta charset=\"utf-8\"><title>Done</title>" +
+      "<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0b0f17;color:#f8fafc;font:600 16px/1.5 system-ui,sans-serif}" +
+      "main{text-align:center;padding:28px}h1{margin:0 0 8px;font-size:34px}p{margin:0 0 20px;color:#94a3b8}" +
+      "button{padding:12px 20px;border:1px solid #334155;border-radius:10px;background:#1e293b;color:#f8fafc;font:inherit;cursor:pointer}" +
+      "</style><main><h1>Done</h1><p>All manga pages loaded.</p><button onclick=\"window.close()\">Close this tab</button></main>";
+  }
+
+  function closeLoaderTab(showDone = true) {
+    const win = state.loaderWindow;
+    state.loaderWindow = null;
+    clearTimeout(state.loaderFinishTimer);
+    state.loaderFinishTimer = 0;
+    clearTimeout(state.loaderDoneTimer);
+    state.loaderDoneTimer = 0;
+    if (!win || win.closed) return;
+
+    if (!showDone) {
+      try {
+        win.close();
+      } catch {
+        /* Some browsers refuse to close a tab that was not opened by script. */
+      }
+      return;
+    }
+
+    /* Show Done, then close it. If the browser refuses, keep the Done tab so
+       the next load can turn it back into the blank loader. */
+    try {
+      win.document.open();
+      win.document.write(loaderDoneHtml());
+      win.document.close();
+    } catch {
+      /* The tab is gone or the browser will not let us write to it. */
+    }
+
+    state.loaderWindow = win;
+    state.loaderDoneTimer = setTimeout(() => {
+      state.loaderDoneTimer = 0;
+      try {
+        win.close();
+      } catch {
+        /* Leave the Done document in place. */
+      }
+    }, 3000);
+  }
+
+  function allDisplayedPagesSettled() {
+    /* A page can finish as either a successful image or a final error.
+       Keep the loader open for pending Blob fetches, retries, and image requests. */
+    if ((state.blobAllPagesActive || 0) > 0) return false;
+
+    const wraps = [...els.pages.querySelectorAll(".page-wrap")];
+    if (!wraps.length) return false;
+
+    return wraps.every((wrap) => {
+      if (wrap.dataset.retrying === "1") return false;
+      const img = wrap.querySelector("img");
+      if (!img || !img.hasAttribute("src") || img.dataset.blobPending === "1") return false;
+      return img.complete;
+    });
+  }
+
+  function maybeFinishLoaderTab() {
+    const win = state.loaderWindow;
+    if (!win) return;
+    if (win.closed) {
+      state.loaderWindow = null;
+      return;
+    }
+
+    if (state.chapterLoading || !allDisplayedPagesSettled()) {
+      clearTimeout(state.loaderFinishTimer);
+      state.loaderFinishTimer = 0;
+      return;
+    }
+
+    /* Restart the quiet timer whenever a page/retry event occurs.
+       Close only after every request has settled and stayed quiet for 3 seconds. */
+    clearTimeout(state.loaderFinishTimer);
+    state.loaderFinishTimer = setTimeout(() => {
+      state.loaderFinishTimer = 0;
+      if (state.chapterLoading || !allDisplayedPagesSettled()) return;
+      if (!state.quietLoad) {
+        setStatus(`Page loading finished (${els.pages.querySelectorAll(".page-wrap").length} pages checked).`, "status-ok", 3600);
+      }
+      closeLoaderTab(true);
+    }, 0);
+  }
+
+  function beginChapterLoad(quiet = false) {
+    /* Nested load steps (link -> chapter -> pages) share one loader tab. */
+    if (state.chapterLoadDepth === 0) state.quietLoad = quiet;
+    state.chapterLoadDepth += 1;
+    state.chapterLoading = true;
+    openLoaderTab(quiet);
+  }
+
+  function endChapterLoad() {
+    state.chapterLoadDepth = Math.max(0, state.chapterLoadDepth - 1);
+    if (state.chapterLoadDepth > 0) return;
+
+    state.chapterLoading = false;
+
+    if (!els.pages.querySelector(".page-wrap")) {
+      closeLoaderTab(true);
+      return;
+    }
+
+    maybeFinishLoaderTab();
+  }
+
+  function releaseImageBlob(img) {
+    const objectUrl = img?._blobObjectUrl;
+    if (!objectUrl) return;
+    img._blobObjectUrl = "";
+    try {
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      /* The browser may already have released it. */
+    }
+  }
+
+  /* Fetch the chosen candidate into a Blob URL by default. A failed or blocked
+     fetch falls back to the ordinary image URL so the retry chain still works. */
+  async function setImageSource(img, url) {
+    if (!img || !url) return false;
+
+    const seq = (img._loadSeq = (img._loadSeq || 0) + 1);
+    const wrap = img.closest(".page-wrap");
+    if (wrap) wrap.dataset.loadStarted = String(Date.now());
+    delete img.dataset.offline;
+
+    if (imageLoadMode() !== "blob") {
+      delete img.dataset.blobPending;
+      releaseImageBlob(img);
+      delete img.dataset.blob;
+      img.src = url;
+      return false;
+    }
+
+    img.dataset.blobPending = "1";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), IMAGE_FETCH_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(url, {
+        mode: "cors",
+        credentials: "omit",
+        cache: "force-cache",
+        referrerPolicy: "no-referrer",
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`Image fetch failed: ${response.status}`);
+
+      const blob = await response.blob();
+      if (!blob || !blob.size) throw new Error("Image fetch returned an empty file");
+      if (seq !== img._loadSeq || !img.isConnected) return false;
+
+      const objectUrl = URL.createObjectURL(blob);
+      releaseImageBlob(img);
+      img._blobObjectUrl = objectUrl;
+      delete img.dataset.blobPending;
+      img.dataset.blob = "1";
+      img.src = objectUrl;
+      return true;
+    } catch {
+      if (seq !== img._loadSeq || !img.isConnected) return false;
+      releaseImageBlob(img);
+      delete img.dataset.blobPending;
+      delete img.dataset.blob;
+      img.src = url;
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* Revoke temporary Blob URLs before a page list is replaced. */
+  function clearPagesNode(...nodes) {
+    for (const img of els.pages.querySelectorAll("img")) {
+      img._loadSeq = (img._loadSeq || 0) + 1;
+      releaseImageBlob(img);
+    }
+    els.pages.replaceChildren(...nodes);
+  }
+
+  /* Re-fetch every displayed page as a Blob URL. Blob mode is also the default,
+     so this doubles as the automatic cleanup for pages loaded directly. */
+  async function blobAllPages(quiet = false) {
+    els.imageLoadMode.value = "blob";
+    scheduleSave();
+    openLoaderTab(quiet);
+    state.blobAllPagesActive = (state.blobAllPagesActive || 0) + 1;
+
+    let converted = 0;
+    try {
+      const images = [...els.pages.querySelectorAll(".page-wrap img")];
+      for (const img of images) {
+        if (!img.isConnected || img.dataset.blobPending === "1") continue;
+        if (img.dataset.blob === "1" && img._blobObjectUrl && img.src === img._blobObjectUrl) continue;
+        const url = img.dataset.remote || img.currentSrc || img.src;
+        if (!url || /^(blob:|data:)/i.test(url)) continue;
+        if (await setImageSource(img, url)) converted += 1;
+      }
+
+      if (!quiet) {
+        setStatus(
+          converted
+            ? `Blobbed ${converted} page${converted === 1 ? "" : "s"}.`
+            : "All displayed pages are already Blob URLs.",
+          "status-ok"
+        );
+      }
+      return converted;
+    } finally {
+      state.blobAllPagesActive = Math.max(0, (state.blobAllPagesActive || 1) - 1);
+      maybeFinishLoaderTab();
+    }
+  }
+
   /* Ordered URLs to try for one image. `originalUrl` is always the source URL,
      so offline saves, the lightbox and downloads never see the proxy address. */
   function imageVariants(sourceUrl) {
@@ -4944,13 +5408,28 @@
       });
     }
 
-    if (mode !== "proxy-only") add(url);
+    if (mode !== "proxy-only" && mode !== "g-only") add(url);
     if (mode !== "off") {
-      for (const proxy of IMAGE_PROXIES) add(proxy.prefix + encodeURIComponent(url), proxy.name);
+      for (const proxy of IMAGE_PROXIES) {
+        /* "G only" sends every page through Google and never falls back to the
+           other proxies. */
+        if (mode === "g-only" && proxy.name !== "G") continue;
+        add(proxy.prefix + encodeURIComponent(url), proxy.name);
+      }
     }
     if (mode === "proxy-first") {
-      return [...variants.filter((item) => item.isProxy), ...variants.filter((item) => !item.isProxy)];
+      variants.splice(0, variants.length, ...variants.filter((item) => item.isProxy), ...variants.filter((item) => !item.isProxy));
     }
+
+    /* Once one page loads through a route, try that same route first for every
+       other page. If it fails, the normal chain still tries the rest. */
+    if (state.workingRoute) {
+      const preferred = variants.findIndex((item) => state.workingRoute === "direct"
+        ? !item.isProxy
+        : item.isProxy && item.proxyName === state.workingRoute);
+      if (preferred > 0) variants.unshift(...variants.splice(preferred, 1));
+    }
+
     return variants;
   }
 
@@ -5004,7 +5483,7 @@
     const pad = els.pagePad.value;
     const chapterValue = els.chapterBox.value || "1";
 
-    if (clearExisting) els.pages.replaceChildren();
+    if (clearExisting) clearPagesNode();
     else els.pages.querySelector(".empty")?.remove();
 
     meta.pages.forEach((page, index) => {
@@ -5539,6 +6018,8 @@
   }
 
   async function openChapterFromLink(chapter, { series = null, index = -1, append = false } = {}) {
+    /* A link load starts here, before the offline lookup or any HTML fetch. */
+    beginChapterLoad(false);
     const runId = beginRun();
     state.cancelAutoNext = false;
     els.linkBtn.disabled = true;
@@ -5823,6 +6304,7 @@
       return { cancelled: false, found: 0, error: true };
     } finally {
       if (runId === state.runId) setBusy(false);
+      endChapterLoad();
       els.linkBtn.disabled = false;
     }
   }
@@ -5848,6 +6330,8 @@
   }
 
   async function openSeriesFromLink(parsed, { append = false } = {}) {
+    /* The blank tab must exist before the series HTML request. */
+    beginChapterLoad(false);
     const runId = beginRun();
     els.linkBtn.disabled = true;
 
@@ -5934,6 +6418,7 @@
       return { cancelled: false, found: 0, error: true };
     } finally {
       if (runId === state.runId) setBusy(false);
+      endChapterLoad();
       els.linkBtn.disabled = false;
     }
   }
@@ -5968,6 +6453,8 @@
   }
 
   function rememberSearchResults(query, results) {
+    /* A transient failure must never poison the cache for the next five minutes. */
+    if (!Array.isArray(results) || !results.length) return;
     const key = String(query || "").toLowerCase();
     searchCache.delete(key);
     searchCache.set(key, { at: Date.now(), results });
@@ -5978,28 +6465,55 @@
 
   async function loadSearchResults(query, seq, { controllerKey = "searchAbort", allowReader = true } = {}) {
     const cached = getCachedSearchResults(query);
-    if (cached) return cached;
+    if (cached?.length) return cached;
 
-    const searchUrl = `${WEEB_ORIGIN}/search/data?text=${encodeURIComponent(query)}`;
-    const readerUrl = `${WEEB_ORIGIN}/search?text=${encodeURIComponent(query)}`;
+    const encoded = encodeURIComponent(query);
+    const partialUrl = `${WEEB_ORIGIN}/search/data?text=${encoded}`;
+    const fullUrl = `${WEEB_ORIGIN}/search?text=${encoded}`;
+    let lastError = null;
 
-    try {
-      const html = await fetchSearchHtml(searchUrl, controllerKey);
-      if (seq !== state.searchSeq) return null;
-      const results = rankSearchResults(parseSearchHtml(html), query);
-      rememberSearchResults(query, results);
-      return results;
-    } catch (error) {
-      if (error?.name === "AbortError" || !allowReader) throw error;
-      if (seq !== state.searchSeq) return null;
-
-      /* The full search page lists every result card; the HTMX partial only shows the first one. */
-      const markdown = await fetchSearchText(readerUrl, controllerKey);
-      if (seq !== state.searchSeq) return null;
-      const results = rankSearchResults(parseSearchMarkdown(markdown), query);
-      rememberSearchResults(query, results);
-      return results;
+    /* Route 1: the site's HTMX partial through the CORS proxy (http(s) origins only). */
+    if (!proxyDisabled()) {
+      try {
+        const html = await fetchSearchHtml(partialUrl, controllerKey);
+        if (seq !== state.searchSeq) return null;
+        const results = rankSearchResults(parseSearchHtml(html), query);
+        if (results.length) {
+          rememberSearchResults(query, results);
+          return results;
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        lastError = error;
+      }
     }
+
+    if (!allowReader) {
+      if (lastError) throw lastError;
+      return [];
+    }
+
+    /* Route 2: the reader proxy. Try the full page first (every result card), then
+       the partial as a backup. A route that parses to zero results is a failure too;
+       only a real AbortError from a newer search should stop the whole chain. */
+    for (const target of [fullUrl, partialUrl]) {
+      if (seq !== state.searchSeq) return null;
+      try {
+        const markdown = await fetchSearchText(target, controllerKey);
+        if (seq !== state.searchSeq) return null;
+        const results = rankSearchResults(parseSearchMarkdown(markdown), query);
+        if (results.length) {
+          rememberSearchResults(query, results);
+          return results;
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        lastError = error;
+      }
+    }
+
+    if (lastError) throw lastError;
+    return [];
   }
 
   function closestSearchAlternatives(query) {
@@ -6144,8 +6658,16 @@
       state.searchActiveQuery = "";
       hideLinkResults();
       els.linkInput.value = parsed.url;
-      if (parsed.kind === "series") await openSeriesFromLink(parsed);
-      else await openChapterFromLink({ url: parsed.url, label: "" });
+
+      /* Open the loader before any link lookup starts. The chapter/series
+         functions add their own nested load scope. */
+      beginChapterLoad(false);
+      try {
+        if (parsed.kind === "series") await openSeriesFromLink(parsed);
+        else await openChapterFromLink({ url: parsed.url, label: "" });
+      } finally {
+        endChapterLoad();
+      }
       return;
     }
 
@@ -6292,6 +6814,9 @@
     state.linkAbort?.abort();
     state.linkAbort = null;
     cancelProbes();
+    state.chapterLoading = false;
+    state.chapterLoadDepth = 0;
+    closeLoaderTab(false);
     setBusy(false);
     els.linkBtn.disabled = false;
 
@@ -6389,7 +6914,7 @@
     const loadedPages = [];
 
     if (clearExisting) {
-      els.pages.replaceChildren();
+      clearPagesNode();
       updateHud();
     } else {
       els.pages.querySelector(".empty")?.remove();
@@ -6549,7 +7074,7 @@
      mirror it points at. The chapter page (and its /images gallery) still lists
      the exact page URLs, so use that list as a fallback instead of showing no
      pages. */
-  async function loadExactPagesFallback(chapterValue, runId, clearExisting) {
+  async function loadExactPagesFallback(chapterValue, runId, clearExisting, { minimumPages = 0 } = {}) {
     const link = state.link;
     const { number, sameChapter, listed, chapterUrl } = chapterUrlForNumber(chapterValue);
     if (!chapterUrl) return null;
@@ -6564,6 +7089,7 @@
     if (result.cancelled) return { cancelled: true, found: 0, chapter: chapterValue };
 
     const pages = result.pages;
+    if (pages.length < minimumPages) return null;
     const info = result.info;
 
     const chapterLabel = (sameChapter ? state.link?.chapterLabel : "") || listed?.label || info?.chapterLabel || "";
@@ -6614,6 +7140,9 @@
   }
 
   async function loadPages(clearExisting = true, { quiet = false, fast = false } = {}) {
+    /* The blank tab exists before the save, the first probe or any fetch. */
+    beginChapterLoad(quiet);
+    state.quietLoad = quiet;
     flushSave();
 
     const chapterValue = els.chapterBox.value.trim() || "1";
@@ -6643,6 +7172,7 @@
             "Open the chapter once while online, or use Download this chapter, to read it without Wi-Fi."
           );
         }
+        endChapterLoad();
         return { cancelled: false, found: 0, chapter: chapterValue, offline: true };
       }
 
@@ -6683,12 +7213,14 @@
         return { cancelled: false, found: offline.pages.length, chapter: chapterValue, offline: true };
       } finally {
         if (runId === state.runId) setBusy(false);
+        endChapterLoad();
       }
     }
 
     if (!getBases().length) {
       setStatus("Paste a WeebCentral link, or add a source URL in the advanced settings.", "status-bad", 4600);
       showPanel();
+      endChapterLoad();
       return { cancelled: false, found: 0, chapter: chapterValue };
     }
 
@@ -6702,12 +7234,24 @@
       const result = await scanChapterPages(chapterValue, runId, clearExisting, { fast });
       if (result.cancelled) return result;
 
-      if (result.found === 0) {
-        /* Mixed approach: when every pattern URL fails, read the exact page
-           images from the chapter page before giving up. */
+      /* In G-only mode, prefer WeebCentral's exact page list when available.
+         The numbered mirror scan can miss an occasional page near the chapter end
+         even after retries. Never replace a fuller scan with a shorter exact list. */
+      if (imageProxyMode() === "g-only" && chapterUrlForNumber(chapterValue).chapterUrl) {
+        const recovered = await loadExactPagesFallback(
+          chapterValue, runId, clearExisting, { minimumPages: result.found }
+        );
+        if (recovered) return recovered;
+      }
+
+      /* A single hit usually means a burst of transient misses cut the pattern
+         scan short. Check the exact chapter list before accepting that count. */
+      if (result.found <= 1) {
         const recovered = await loadExactPagesFallback(chapterValue, runId, clearExisting);
         if (recovered) return recovered;
+      }
 
+      if (result.found === 0) {
         if (!quiet) {
           if (clearExisting) {
             showEmptyMessage(
@@ -6735,6 +7279,9 @@
         /* Keep this chapter readable after a restart without Wi-Fi. */
         queueChapterOfflinePages();
 
+        /* Blob is the default image mode; clean up any page that fell back to direct. */
+        if (imageLoadMode() === "blob") void blobAllPages(true);
+
         if (clearExisting) {
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
@@ -6743,6 +7290,7 @@
       return result;
     } finally {
       if (runId === state.runId) setBusy(false);
+      endChapterLoad();
     }
   }
 
@@ -6818,59 +7366,74 @@
   }
 
   async function prevChapter() {
-    flushSave();
-    state.cancelAutoNext = true;
+    /* A chapter change can wait on the full list; the loader opens first. */
+    beginChapterLoad(false);
+    try {
+      flushSave();
+      state.cancelAutoNext = true;
 
-    await ensureChapterListReady();
+      await ensureChapterListReady();
 
-    const fast = await fastStepChapter(1, false);
-    if (fast === "exhausted") {
-      setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
-      return;
+      const fast = await fastStepChapter(1, false);
+      if (fast === "exhausted") {
+        setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
+        return;
+      }
+      if (fast) return fast;
+
+      const linked = await stepLinkedChapter(1, false);
+      if (linked) return;
+
+      if (state.link?.chapters?.length) {
+        setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
+        return;
+      }
+
+      els.chapterBox.value = incrementTextNumber(els.chapterBox.value, -1, els.chapterPad.value);
+      els.pageBox.value = padNumberString(1, els.pagePad.value);
+      handleSettingChange();
+      await loadPages(true);
+    } finally {
+      endChapterLoad();
     }
-    if (fast) return fast;
-
-    const linked = await stepLinkedChapter(1, false);
-    if (linked) return;
-
-    if (state.link?.chapters?.length) {
-      setStatus("This is the oldest chapter in the series list.", "status-warn", 3000);
-      return;
-    }
-
-    els.chapterBox.value = incrementTextNumber(els.chapterBox.value, -1, els.chapterPad.value);
-    els.pageBox.value = padNumberString(1, els.pagePad.value);
-    handleSettingChange();
-    await loadPages(true);
   }
 
   async function nextChapter() {
-    flushSave();
+    /* A chapter change can wait on the full list; the loader opens first. */
+    beginChapterLoad(false);
+    try {
+      flushSave();
 
-    await ensureChapterListReady();
+      await ensureChapterListReady();
 
-    const fast = await fastStepChapter(-1, true);
-    if (fast === "exhausted") {
-      setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
-      return null;
+      const fast = await fastStepChapter(-1, true);
+      if (fast === "exhausted") {
+        setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
+        return null;
+      }
+      if (fast) return fast;
+
+      const linked = await stepLinkedChapter(-1, true);
+      if (linked) return linked;
+
+      if (state.link?.chapters?.length) {
+        setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
+        return null;
+      }
+
+      els.chapterBox.value = incrementTextNumber(els.chapterBox.value, 1, els.chapterPad.value);
+      els.pageBox.value = padNumberString(1, els.pagePad.value);
+      handleSettingChange();
+      return await loadPages(false);
+    } finally {
+      endChapterLoad();
     }
-    if (fast) return fast;
-
-    const linked = await stepLinkedChapter(-1, true);
-    if (linked) return linked;
-
-    if (state.link?.chapters?.length) {
-      setStatus("This is the newest chapter in the series list.", "status-warn", 3000);
-      return null;
-    }
-
-    els.chapterBox.value = incrementTextNumber(els.chapterBox.value, 1, els.chapterPad.value);
-    els.pageBox.value = padNumberString(1, els.pagePad.value);
-    handleSettingChange();
-    return loadPages(false);
   }
 
   async function autoLoadNext() {
+    /* Keep one loader tab open across the whole batch. */
+    beginChapterLoad(false);
+
     const count = Math.max(1, Math.min(100, parseInt(els.autoNextCount.value, 10) || 1));
     els.autoNextCount.value = String(count);
     state.cancelAutoNext = false;
@@ -6904,17 +7467,28 @@
       }
     } finally {
       buttons.forEach((button) => { button.disabled = false; });
+      endChapterLoad();
     }
   }
 
   async function findLatestChapter() {
+    /* Latest-chapter scanning is a chapter load too, so open the loader before
+       any series or page probing. */
+    beginChapterLoad(false);
+
     flushSave();
     showPanel();
 
     if (state.link?.seriesUrl) {
       els.latestBtn.disabled = true;
       try {
-        if (await openLatestFromSeries()) return;
+        if (await openLatestFromSeries()) {
+          endChapterLoad();
+          return;
+        }
+      } catch (error) {
+        endChapterLoad();
+        throw error;
       } finally {
         els.latestBtn.disabled = false;
       }
@@ -6923,6 +7497,7 @@
     const startNumber = parseInt(els.chapterBox.value.trim() || "1", 10);
     if (!Number.isFinite(startNumber) || startNumber < 1) {
       setStatus("Chapter box must be a number for Latest Chapter.", "status-bad", 4200);
+      endChapterLoad();
       return;
     }
 
@@ -6941,7 +7516,10 @@
 
     try {
       while (offset <= scanLimit) {
-        if (runId !== state.runId) return;
+        if (runId !== state.runId) {
+          endChapterLoad();
+          return;
+        }
 
         const batchSize = Math.min(CHAPTER_CONCURRENCY, scanLimit - offset + 1);
         const offsets = Array.from({ length: batchSize }, (_, index) => offset + index);
@@ -6957,7 +7535,10 @@
           return { relative, chapterValue, exists };
         }));
 
-        if (runId !== state.runId) return;
+        if (runId !== state.runId) {
+          endChapterLoad();
+          return;
+        }
 
         results.sort((a, b) => a.relative - b.relative);
 
@@ -6977,10 +7558,14 @@
         if (latest && missedInRow >= missingLimit) break;
       }
 
-      if (runId !== state.runId) return;
+      if (runId !== state.runId) {
+        endChapterLoad();
+        return;
+      }
 
       if (!latest) {
         setStatus(`No chapter found in the next ${scanLimit} chapter(s).`, "status-bad", 6000);
+        endChapterLoad();
         return;
       }
 
@@ -6989,10 +7574,15 @@
       updatePreview();
       setStatus(`Latest chapter found: ${chapterCode(latest)}. Loading…`, "status-ok");
       await loadPages(true);
+    } catch (error) {
+      endChapterLoad();
+      throw error;
     } finally {
       els.latestBtn.disabled = false;
       if (runId === state.runId) setBusy(false);
     }
+
+    endChapterLoad();
   }
 
   function showEmptyMessage(title, detail, action = null) {
@@ -7018,13 +7608,13 @@
       box.appendChild(wrap);
     }
 
-    els.pages.replaceChildren(box);
+    clearPagesNode(box);
     updateHud();
   }
 
   function clearReader() {
     stopLoading("", "");
-    els.pages.replaceChildren();
+    clearPagesNode();
     clearProgress();
     showEmptyMessage(
       "Cleared.",
@@ -7096,28 +7686,12 @@
     wrap.dataset.page = pageCode;
 
     const img = document.createElement("img");
-    img.loading = "lazy";
+    /* The loader tab waits for every page, so lazy loading would leave pages
+       below the fold unrequested. Load eagerly while the loader is enabled. */
+    img.loading = loaderTabEnabled() ? "eager" : "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
     img.alt = `Chapter ${chapterCode(chapter)} page ${pageCode}`;
-
-    const badge = document.createElement("div");
-    badge.className = "page-badge";
-
-    const chapterLabel = document.createElement("span");
-    chapterLabel.className = "ch";
-    chapterLabel.textContent = chapterCode(chapter);
-
-    const pageLabel = document.createElement("span");
-    pageLabel.textContent = `P ${pageCode}`;
-
-    const sourceLabel = document.createElement("span");
-    sourceLabel.className = "src";
-    sourceLabel.textContent = probeResult.isProxy
-      ? (probeResult.proxyName || "PX")
-      : `S${probeResult.sourceIndex}`;
-
-    badge.append(chapterLabel, pageLabel, sourceLabel);
 
     const candidates = [];
     function addCandidate(candidate) {
@@ -7169,6 +7743,7 @@
 
     let candidateIndex = 0;
     let currentUrl = "";
+    let currentCandidate = null;
     let offlineTried = false;
     let exactTried = false;
     let proxyCandidatesAdded = false;
@@ -7184,9 +7759,9 @@
       /* The exact source is now being attempted directly; start after it if it fails. */
       candidateIndex = candidates.length;
       currentUrl = url;
+      currentCandidate = { isProxy: false, proxyName: "" };
       img.dataset.remote = url;
-      sourceLabel.textContent = "S1";
-      img.src = url;
+      void setImageSource(img, url);
       return true;
     }
 
@@ -7241,11 +7816,9 @@
 
       const candidate = candidates[candidateIndex++];
       currentUrl = candidate.originalUrl || candidate.url;
+      currentCandidate = candidate;
       img.dataset.remote = currentUrl;
-      sourceLabel.textContent = candidate.isProxy
-        ? (candidate.proxyName || "PX")
-        : `S${candidate.sourceIndex || 1}`;
-      img.src = candidate.url;
+      void setImageSource(img, candidate.url);
     }
 
     async function tryOfflineCopy(url = currentUrl) {
@@ -7255,17 +7828,30 @@
       const objectUrl = await readOfflineImage(url);
       if (!objectUrl) return false;
 
+      img._loadSeq = (img._loadSeq || 0) + 1;
+      releaseImageBlob(img);
+      delete img.dataset.blobPending;
+      delete img.dataset.blob;
       img.dataset.offline = "1";
       img.src = objectUrl;
       return true;
     }
 
     img.addEventListener("load", () => {
+      clearPageAutoRetry(wrap);
+      delete wrap.dataset.autoRetries;
+      delete wrap.dataset.lookaheadAt;
       wrap.classList.add("is-loaded");
       wrap.classList.remove("is-error");
       wrap.querySelector(".page-error")?.remove();
       if (currentUrl && img.dataset.offline !== "1") queueOfflineImage(currentUrl);
+      if (currentCandidate && img.dataset.offline !== "1") {
+        state.workingRoute = currentCandidate.isProxy
+          ? (currentCandidate.proxyName || "proxy")
+          : "direct";
+      }
       updateHud();
+      maybeFinishLoaderTab();
     });
 
     img.addEventListener("error", () => {
@@ -7293,7 +7879,7 @@
       }
     });
 
-    wrap.append(img, badge);
+    wrap.appendChild(img);
     els.pages.appendChild(wrap);
 
     /* If offline, try the saved original immediately. If it is not saved,
@@ -7312,11 +7898,43 @@
     return wrap;
   }
 
+  function clearPageAutoRetry(wrap) {
+    if (wrap._autoRetryTimer) {
+      clearTimeout(wrap._autoRetryTimer);
+      wrap._autoRetryTimer = null;
+    }
+  }
+
+  function schedulePageAutoRetry(wrap, chapter, pageCode, text) {
+    clearPageAutoRetry(wrap);
+    if (navigator.onLine === false) return;
+
+    const used = parseInt(wrap.dataset.autoRetries || "0", 10) || 0;
+    const keepTrying = loaderTabEnabled();
+    if (!keepTrying && used >= AUTO_PAGE_RETRIES) return;
+
+    wrap.dataset.autoRetries = String(used + 1);
+    const configured = Math.max(0, Math.min(10000, parseInt(els.retryWait.value, 10) || 0));
+    const baseDelay = Math.max(800, configured);
+    /* While the loader tab is on, back off slowly instead of giving up. */
+    const delay = keepTrying ? Math.min(30000, baseDelay * Math.min(10, used + 1)) : baseDelay;
+    text.textContent = keepTrying
+      ? `Page ${pageCode} could not be loaded. Retrying until it loads (attempt ${used + 1})…`
+      : `Page ${pageCode} could not be loaded. Auto-retrying (${used + 1}/${AUTO_PAGE_RETRIES})…`;
+
+    wrap._autoRetryTimer = setTimeout(() => {
+      wrap._autoRetryTimer = null;
+      if (!wrap.isConnected || !wrap.classList.contains("is-error")) return;
+      void retryPage(wrap, chapter, pageCode);
+    }, delay);
+  }
+
   function showPageError(wrap, chapter, pageCode) {
     if (!wrap.isConnected) return;
 
     wrap.classList.add("is-error");
     wrap.querySelector(".page-error")?.remove();
+    clearPageAutoRetry(wrap);
 
     const box = document.createElement("div");
     box.className = "page-error";
@@ -7330,83 +7948,86 @@
     retry.textContent = "Retry page";
     retry.addEventListener("click", (event) => {
       event.stopPropagation();
-      void retryPage(wrap, chapter, pageCode);
+      clearPageAutoRetry(wrap);
+      wrap.dataset.autoRetries = "0";
+      void retryPage(wrap, chapter, pageCode, { interactive: true });
     });
 
     box.append(text, retry);
     wrap.appendChild(box);
+    schedulePageAutoRetry(wrap, chapter, pageCode, text);
   }
 
-  async function retryPage(wrap, chapter, pageCode) {
-    if (!wrap.isConnected) return;
+  async function retryPage(wrap, chapter, pageCode, { interactive = false } = {}) {
+    if (!wrap.isConnected || wrap.dataset.retrying === "1") return;
 
     const img = wrap.querySelector("img");
-    const badgeSource = wrap.querySelector(".page-badge .src");
     if (!img) return;
 
-    wrap.classList.remove("is-error");
-    wrap.querySelector(".page-error")?.remove();
-    setStatus(`Retrying page ${pageCode}…`, "status-warn");
+    /* A retry is a new page load, even when the chapter finished long ago.
+       Reuse the tab if one is already open so repeated retries cannot pile up. */
+    openLoaderTab(!interactive);
 
-    const urls = [];
-    const addUrl = (url, sourceIndex, isProxy = false, originalUrl = url, proxyName = "") => {
-      const safe = safeImageUrl(url);
-      if (!safe || urls.some((item) => item.url === safe)) return;
-      urls.push({
-        url: safe,
-        sourceIndex,
-        isProxy,
-        proxyName,
-        originalUrl: safeImageUrl(originalUrl) || safe
+    wrap.dataset.retrying = "1";
+    try {
+      wrap.classList.remove("is-error");
+      wrap.querySelector(".page-error")?.remove();
+      setStatus(`Retrying page ${pageCode}…`, "status-warn");
+
+      const urls = [];
+      const addUrl = (url, sourceIndex, isProxy = false, originalUrl = url, proxyName = "") => {
+        const safe = safeImageUrl(url);
+        if (!safe || urls.some((item) => item.url === safe)) return;
+        urls.push({
+          url: safe,
+          sourceIndex,
+          isProxy,
+          proxyName,
+          originalUrl: safeImageUrl(originalUrl) || safe
+        });
+      };
+
+      const originals = [];
+      const savedOriginal = img.dataset.remote || "";
+      if (savedOriginal) originals.push({ url: savedOriginal, sourceIndex: 1 });
+      getBases().forEach((base, index) => {
+        originals.push({ url: makeUrl(base, chapter, pageCode), sourceIndex: index + 1 });
       });
-    };
+      originals.forEach((item) => {
+        for (const variant of imageVariants(item.url)) {
+          addUrl(variant.url, item.sourceIndex, variant.isProxy, variant.originalUrl, variant.proxyName);
+        }
+      });
 
-    const originals = [];
-    const savedOriginal = img.dataset.remote || "";
-    if (savedOriginal) originals.push({ url: savedOriginal, sourceIndex: 1 });
-    getBases().forEach((base, index) => {
-      originals.push({ url: makeUrl(base, chapter, pageCode), sourceIndex: index + 1 });
-    });
-    originals.forEach((item) => {
-      for (const variant of imageVariants(item.url)) {
-        addUrl(variant.url, item.sourceIndex, variant.isProxy, variant.originalUrl, variant.proxyName);
+      for (const item of urls) {
+        if (!wrap.isConnected) return;
+        const ok = await probeImage(item.url, null, PROBE_TIMEOUT_MS, false);
+        if (ok) {
+          state.workingRoute = item.isProxy ? (item.proxyName || "proxy") : "direct";
+          img.dataset.remote = item.originalUrl;
+          void setImageSource(img, item.url);
+          setStatus(
+            item.isProxy
+              ? `Page ${pageCode} loaded through ${item.proxyName || "image proxy"}.`
+              : `Page ${pageCode} loaded from source ${item.sourceIndex}.`,
+            "status-ok",
+            3000
+          );
+          return;
+        }
       }
-    });
 
-    for (const item of urls) {
-      if (!wrap.isConnected) return;
-      if (badgeSource) {
-        badgeSource.textContent = item.isProxy
-          ? (item.proxyName || "PX")
-          : `S${item.sourceIndex}`;
-      }
-      const ok = await probeImage(item.url, null, PROBE_TIMEOUT_MS, false);
-      if (ok) {
-        img.dataset.remote = item.originalUrl;
-        delete img.dataset.offline;
-        img.src = item.url;
-        setStatus(
-          item.isProxy
-            ? `Page ${pageCode} loaded through ${item.proxyName || "image proxy"}.`
-            : `Page ${pageCode} loaded from source ${item.sourceIndex}.`,
-          "status-ok",
-          3000
-        );
-        return;
-      }
+      showPageError(wrap, chapter, pageCode);
+      setStatus(`Page ${pageCode} is still unavailable from the image sources and proxy.`, "status-bad", 4200);
+    } finally {
+      delete wrap.dataset.retrying;
+      maybeFinishLoaderTab();
     }
-
-    showPageError(wrap, chapter, pageCode);
-    setStatus(`Page ${pageCode} is still unavailable from the image sources and proxy.`, "status-bad", 4200);
   }
 
   function updateHud() {
     const wraps = els.pages.querySelectorAll(".page-wrap");
     els.bottomChapterNav.hidden = wraps.length === 0;
-
-    /* Appended chapters keep their own page badges; show the label only when they mix. */
-    const chapterCount = new Set([...wraps].map((wrap) => wrap.dataset.chapter)).size;
-    els.pages.classList.toggle("is-multi", chapterCount > 1);
 
     if (!wraps.length) {
       els.readingHud.hidden = true;
@@ -7415,6 +8036,10 @@
 
     els.readingHud.hidden = false;
     els.hudPages.textContent = `${wraps.length} page${wraps.length === 1 ? "" : "s"}`;
+    if (state.lastLookaheadIndex < 0 || state.lastLookaheadCount !== wraps.length) {
+      state.lastLookaheadIndex = currentPageIndex(wraps);
+      state.lastLookaheadCount = wraps.length;
+    }
     updateHudPosition();
     scheduleProgressSave();
   }
@@ -7454,6 +8079,56 @@
     }, 80);
   }
 
+  /* Called when the reader advances to a later page. Only pages that are already
+     broken or have been hanging for a while are refreshed, so healthy pages are
+     never reloaded unnecessarily. */
+  function retryUpcomingPages(wraps, currentIndex) {
+    if (navigator.onLine === false) return;
+
+    const last = Math.min(wraps.length - 1, currentIndex + LOOKAHEAD_PAGES);
+    const now = Date.now();
+
+    for (let i = currentIndex + 1; i <= last; i += 1) {
+      const wrap = wraps[i];
+      const img = wrap?.querySelector("img");
+      if (!img || img.dataset.offline === "1" || img.naturalWidth > 0) continue;
+
+      /* A Blob fetch has not assigned a src yet, so the empty image must not
+         be mistaken for a broken page while the fetch is still allowed to run. */
+      if (img.dataset.blobPending === "1" &&
+          (now - (Number(wrap.dataset.loadStarted) || 0)) <= IMAGE_FETCH_TIMEOUT_MS + LOOKAHEAD_STALE_MS) continue;
+
+      const failed = wrap.classList.contains("is-error") || (img.complete && img.naturalWidth === 0);
+      const stale = !img.complete &&
+        (now - (Number(wrap.dataset.loadStarted) || 0)) > LOOKAHEAD_STALE_MS;
+      if (!failed && !stale) continue;
+      if (now - (Number(wrap.dataset.lookaheadAt) || 0) < LOOKAHEAD_COOLDOWN_MS) continue;
+
+      wrap.dataset.lookaheadAt = String(now);
+      void retryPage(wrap, wrap.dataset.chapter, wrap.dataset.page);
+    }
+  }
+
+  function scheduleLookaheadRetry() {
+    if (state.lookaheadTimer) return;
+    state.lookaheadTimer = setTimeout(() => {
+      state.lookaheadTimer = 0;
+      const wraps = [...els.pages.querySelectorAll(".page-wrap")];
+      if (!wraps.length) {
+        state.lastLookaheadIndex = -1;
+        state.lastLookaheadCount = 0;
+        return;
+      }
+
+      const index = currentPageIndex(wraps);
+      if (state.lastLookaheadIndex >= 0 && index > state.lastLookaheadIndex) {
+        retryUpcomingPages(wraps, index);
+      }
+      state.lastLookaheadIndex = index;
+      state.lastLookaheadCount = wraps.length;
+    }, 150);
+  }
+
   function lightboxImages() {
     return [...els.pages.querySelectorAll(".page-wrap img")]
       .filter((img) => img.naturalWidth > 0 && !img.closest(".page-wrap.is-error"));
@@ -7485,6 +8160,7 @@
     const image = images[state.lightboxIndex];
     const wrap = image.closest(".page-wrap");
     const source = image.currentSrc || image.src;
+    const imageLink = image.dataset.remote || source;
     const chapter = wrap?.dataset.chapter || els.chapterBox.value;
     const page = wrap?.dataset.page || "?";
 
@@ -7492,7 +8168,10 @@
     els.lightboxImg.alt = image.alt;
     els.lightboxCaption.textContent =
       `Chapter ${chapterCode(chapter)} · Page ${page} · ${state.lightboxIndex + 1}/${images.length}`;
-    els.lbOpen.href = source;
+    els.lbLink.href = imageLink;
+    els.lbLink.textContent = imageLink;
+    els.lbLink.title = imageLink;
+    els.lbOpen.href = imageLink;
     els.lbDownload.href = source;
     els.lbPrev.disabled = state.lightboxIndex === 0;
     els.lbNext.disabled = state.lightboxIndex === images.length - 1;
@@ -7505,6 +8184,8 @@
 
     els.lightbox.hidden = true;
     els.lightboxImg.removeAttribute("src");
+    els.lbLink.removeAttribute("href");
+    els.lbLink.textContent = "";
     document.body.classList.remove("lightbox-open");
     state.lightboxIndex = -1;
     state.lastFocus?.focus?.();
@@ -7733,7 +8414,7 @@
       /* Persistence is a hint; file:// and private windows can refuse it. */
     }
 
-    /* Reopen the last chapter and jump back to the page that was on screen.
+    /* Reopen the last chapter and reload it at the saved page.
        If that progress is gone, still bring back the chapter picker for the last series. */
     if (!restoreSession()) restoreLastSeriesPicker();
   }
@@ -7823,12 +8504,28 @@
     handleSettingChange();
   });
 
+  els.imageLoadMode.addEventListener("change", () => {
+    setStatus(
+      imageLoadMode() === "blob"
+        ? "New pages will load as Blob URLs. Reload the chapter to apply this to current pages."
+        : "New pages will use direct image URLs. Reload the chapter to apply this to current pages.",
+      "status-ok",
+      3600
+    );
+  });
+
+  els.loaderTab?.addEventListener("change", () => {
+    if (!loaderTabEnabled()) closeLoaderTab(false);
+    handleSettingChange();
+  });
+
   /* reader actions */
   els.loadBtn.addEventListener("click", () => void loadPages(true));
   els.latestBtn.addEventListener("click", () => void findLatestChapter());
   els.prevChapterBtn.addEventListener("click", prevChapter);
   els.nextChapterBtn.addEventListener("click", () => void nextChapter());
   els.autoNextBtn.addEventListener("click", () => void autoLoadNext());
+  els.blobAllBtn.addEventListener("click", () => void blobAllPages());
   els.stopBtn.addEventListener("click", () => stopLoading("Stopped."));
   els.clearBtn.addEventListener("click", clearReader);
   els.bottomPrevChapterBtn.addEventListener("click", prevChapter);
@@ -7861,6 +8558,14 @@
   els.advancedHelpTab.addEventListener("click", () => setHelpMode("advanced"));
   els.helpCloseBtn.addEventListener("click", hideHelp);
   els.helpGotItBtn.addEventListener("click", hideHelp);
+  els.quickStartBtn.addEventListener("click", () => {
+    hideHelp();
+    showPanel();
+    setTimeout(() => {
+      els.linkInput.focus();
+      els.linkInput.select?.();
+    }, 0);
+  });
 
   els.helpOverlay.addEventListener("click", (event) => {
     if (event.target === els.helpOverlay) hideHelp();
@@ -7942,6 +8647,7 @@
   window.addEventListener("scroll", () => {
     scheduleHudUpdate();
     scheduleProgressSave();
+    scheduleLookaheadRetry();
   }, { passive: true });
   window.addEventListener("resize", () => {
     updatePanelMetrics();
