@@ -1271,6 +1271,12 @@
               </select>
               <span class="chapter-picker-hint">Keeps retrying until every page in the chapter is ready.</span>
             </div>
+            <div class="row">
+              <label for="loaderDoneDelay">Done page close delay (ms)</label>
+              <input id="loaderDoneDelay" class="small" type="number" min="0" max="60000" step="100" value="0"
+                title="How long the Done page stays open before it closes. 0 keeps it open until manually closed.">
+              <span class="chapter-picker-hint">0 = do not auto-close the Done page. Default: 0 ms.</span>
+            </div>
           </div>
 
           <div class="preview-row">
@@ -1599,6 +1605,7 @@
     imageLoadMode: $("imageLoadMode"),
     imageProxyMode: $("imageProxyMode"),
     loaderTab: $("loaderTab"),
+    loaderDoneDelay: $("loaderDoneDelay"),
     previewUrl: $("previewUrl"),
     copyPreviewBtn: $("copyPreviewBtn"),
     testBtn: $("testBtn"),
@@ -5191,14 +5198,17 @@
     }
 
     state.loaderWindow = win;
-    state.loaderDoneTimer = setTimeout(() => {
-      state.loaderDoneTimer = 0;
-      try {
-        win.close();
-      } catch {
-        /* Leave the Done document in place. */
-      }
-    }, 3000);
+    const doneDelay = Math.max(0, Math.min(60000, Number.parseInt(els.loaderDoneDelay?.value, 10) || 0));
+    if (doneDelay > 0) {
+      state.loaderDoneTimer = setTimeout(() => {
+        state.loaderDoneTimer = 0;
+        try {
+          win.close();
+        } catch {
+          /* Leave the Done document in place. */
+        }
+      }, doneDelay);
+    }
   }
 
   function allDisplayedPagesSettled() {
