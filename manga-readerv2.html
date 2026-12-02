@@ -1273,9 +1273,9 @@
             </div>
             <div class="row">
               <label for="loaderDoneDelay">Done page close delay (ms)</label>
-              <input id="loaderDoneDelay" class="small" type="number" min="0" max="60000" step="100" value="0"
-                title="How long the Done page stays open before it closes. 0 keeps it open until manually closed.">
-              <span class="chapter-picker-hint">0 = do not auto-close the Done page. Default: 0 ms.</span>
+              <input id="loaderDoneDelay" class="small" type="number" min="0" max="60000" step="100" value="1000"
+                title="How long the Done page stays open before it closes. Default: 1000 ms.">
+              <span class="chapter-picker-hint">Default: 1000 ms.</span>
             </div>
           </div>
 
@@ -1543,7 +1543,6 @@
   const WEEB_ORIGIN = "https://weebcentral.com";
   const WEEB_PROXY = "https://proxy.corsfix.com/?";
   const LINK_READER = "https://r.jina.ai/";
-  const GOOGLE_TRANSLATE = "https://translate.google.com/translate?sl=auto&tl=en&u=";
   const LINK_TIMEOUT_MS = 20000;
   const WEEB_TIMEOUT_MS = 12000;
   const SEARCH_TIMEOUT_MS = 7000;
@@ -4232,10 +4231,29 @@
     return size > 0 ? String(next).padStart(size, "0") : String(next);
   }
 
+  function formatSourcePrefix(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return raw;
+      url.search = "";
+      url.hash = "";
+      const lastPart = url.pathname.split("/").pop() || "";
+      if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(lastPart)) {
+        url.pathname = url.pathname.slice(0, -lastPart.length);
+      }
+      if (!url.pathname.endsWith("/")) url.pathname += "/";
+      return `${url.origin}${url.pathname}`;
+    } catch {
+      return raw.endsWith("/") ? raw : `${raw}/`;
+    }
+  }
+
   function makeUrl(base, chapterValue, pageValue) {
     const chapter = padNumberString(chapterValue, els.chapterPad.value);
     const page = padNumberString(pageValue, els.pagePad.value);
-    return `${base}${chapter}${els.separator.value}${page}${els.suffix.value}`;
+    return `${formatSourcePrefix(base)}${chapter}${els.separator.value}${page}${els.suffix.value}`;
   }
 
   function currentPreviewUrl() {
@@ -4247,7 +4265,7 @@
   }
 
   function getBases() {
-    return [...new Set([els.base1.value.trim(), els.base2.value.trim()].filter(Boolean))];
+    return [...new Set([formatSourcePrefix(els.base1.value), formatSourcePrefix(els.base2.value)].filter(Boolean))];
   }
 
   function chapterCode(value = els.chapterBox.value) {
@@ -4440,21 +4458,6 @@
     return "";
   }
 
-  /* Google wraps the reader page in HTML with the markdown inside <pre>. */
-  function extractReaderPre(html) {
-    try {
-      const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
-      const pre = doc.querySelector("pre");
-      return pre ? (pre.textContent || "") : "";
-    } catch {
-      const match = String(html || "").match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
-      if (!match) return "";
-      const temp = document.createElement("textarea");
-      temp.innerHTML = match[1];
-      return temp.value;
-    }
-  }
-
   function directReaderFetch(targetUrl, controllerKey, settings, attempts) {
     return fetchCachedText(`${LINK_READER}${targetUrl}`, `jina:${targetUrl}`, {
       controllerKey,
@@ -4464,20 +4467,6 @@
       headers: settings.links ? { "X-With-Links-Summary": "true" } : null,
       accept: readerAccept,
       attempts
-    });
-  }
-
-  function googleReaderFetch(targetUrl, controllerKey, settings) {
-    const wrapped = `${GOOGLE_TRANSLATE}${encodeURIComponent(`${LINK_READER}${targetUrl}`)}`;
-    return fetchCachedText(wrapped, `gjina:${targetUrl}`, {
-      controllerKey,
-      timeoutMs: settings.timeoutMs,
-      label: "Google reader",
-      /* Do not wait out the direct reader's rate-limit cooldown; this is the backup. */
-      skipCooldown: true,
-      attempts: 2,
-      transform: extractReaderPre,
-      accept: readerAccept
     });
   }
 
@@ -4492,19 +4481,11 @@
     } catch (error) {
       if (error && error.name === "AbortError") throw error;
 
+      /* Retry Jina directly; never wrap the reader URL in Google Translate. */
       try {
-        const text = await googleReaderFetch(targetUrl, controllerKey, settings);
-        cacheLinkText(`jina:${targetUrl}`, text);
-        return text;
-      } catch (googleError) {
-        if (googleError && googleError.name === "AbortError") throw googleError;
-
-        /* Last resort: the original full retry chain for the direct reader route. */
-        try {
-          return await directReaderFetch(targetUrl, controllerKey, settings, PROXY_RETRY_DELAYS.length + 1);
-        } catch (_) {
-          throw error;
-        }
+        return await directReaderFetch(targetUrl, controllerKey, settings, PROXY_RETRY_DELAYS.length + 1);
+      } catch (_) {
+        throw error;
       }
     }
   }
@@ -5470,8 +5451,8 @@
   function applyLinkMeta(meta) {
     const pattern = meta.pattern;
 
-    if (pattern.base) els.base1.value = pattern.base;
-    els.base2.value = alternateScanBase(pattern.base);
+    if (pattern.base) els.base1.value = formatSourcePrefix(pattern.base);
+    els.base2.value = alternateScanBase(formatSourcePrefix(pattern.base));
     els.chapterPad.value = String(pattern.chapterPad);
     els.separator.value = pattern.separator;
     els.pagePad.value = String(pattern.pagePad);
