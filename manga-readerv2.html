@@ -1273,9 +1273,9 @@
             </div>
             <div class="row">
               <label for="loaderDoneDelay">Done page close delay (ms)</label>
-              <input id="loaderDoneDelay" class="small" type="number" min="0" max="60000" step="100" value="3000"
-                title="How long the Done page stays open before it closes. Default: 3000 ms.">
-              <span class="chapter-picker-hint">Default: 3000 ms.</span>
+              <input id="loaderDoneDelay" class="small" type="number" min="0" max="60000" step="100" value="1000"
+                title="How long the Done page stays open before it closes. Default: 1000 ms.">
+              <span class="chapter-picker-hint">Default: 1000 ms.</span>
             </div>
           </div>
 
@@ -1564,6 +1564,19 @@
   const LOOKAHEAD_STALE_MS = 4000;
   const LOOKAHEAD_COOLDOWN_MS = 5000;
 
+  /* Some embedders write this page into the current document twice (the Apps
+     Script loader runs document.write). Two copies of this script would share
+     the same #pages node, so both would restore and append the same chapter.
+     The marker lives in the DOM instead of on `document`, because document.open()
+     keeps the same Document object but clears its nodes: a legitimate loader
+     re-write still starts the reader, while a duplicate script in the same
+     document does not. */
+  if (document.getElementById("mangaReaderBootFlag")) return;
+  const bootFlag = document.createElement("meta");
+  bootFlag.id = "mangaReaderBootFlag";
+  bootFlag.name = "manga-reader-boot";
+  (document.head || document.documentElement).appendChild(bootFlag);
+
   const els = {
     panel: $("controlPanel"),
     topHotZone: $("topHotZone"),
@@ -1704,7 +1717,7 @@
       imageLoadMode: "blob",
       imageProxyMode: "auto",
       loaderTab: "on",
-      loaderDoneDelay: "3000",
+      loaderDoneDelay: "1000",
       link: ""
     }
   };
@@ -1728,7 +1741,7 @@
     imageLoadMode: "blob",
     imageProxyMode: "auto",
     loaderTab: "on",
-    loaderDoneDelay: "3000",
+    loaderDoneDelay: "1000",
     link: ""
   };
 
@@ -1768,7 +1781,14 @@
     chapterLoading: false,
     chapterLoadDepth: 0,
     quietLoad: false,
-    workingRoute: ""
+    workingRoute: "",
+    /* One in-flight page/scan load per chapter. A second trigger for the same
+       chapter (double tap, duplicated startup call) reuses it instead of
+       fetching and rendering the chapter again. */
+    activeChapterLoad: null,
+    lastChapterLoad: null,
+    activeLinkLoad: null,
+    lastLinkLoad: null
   };
 
   const probeImages = new Set();
@@ -5610,8 +5630,17 @@
     const pad = els.pagePad.value;
     const chapterValue = els.chapterBox.value || "1";
 
-    if (clearExisting) clearPagesNode();
-    else els.pages.querySelector(".empty")?.remove();
+    /* "Append" exists to stack the next chapter under the current one. If the
+       caller asks to append the chapter already on screen (a duplicated next /
+       resume step), replace it instead of showing the same chapter twice. */
+    const wraps = clearExisting ? [] : [...els.pages.querySelectorAll(".page-wrap")];
+    const lastChapter = wraps.length ? String(wraps[wraps.length - 1].dataset.chapter || "") : "";
+
+    if (clearExisting || (lastChapter && lastChapter === String(chapterValue))) {
+      clearPagesNode();
+    } else {
+      els.pages.querySelector(".empty")?.remove();
+    }
 
     meta.pages.forEach((page, index) => {
       addPage(
@@ -6144,10 +6173,47 @@
     return loadPages(!append);
   }
 
-  async function openChapterFromLink(chapter, { series = null, index = -1, append = false } = {}) {
+  function openChapterFromLink(chapter, options = {}) {
+    const { append = false } = options;
+    const url = String(chapter?.url || "").trim();
+    const key = `${append ? "append" : "replace"}|${url || chapter?.id || ""}`;
+
+    /* The same link is already opening: reuse that run instead of rendering it
+       twice (for example a double click on a search result). */
+    const active = state.activeLinkLoad;
+    if (active && active.key === key && active.runId === state.runId) {
+      return active.promise;
+    }
+
+    const last = state.lastLinkLoad;
+    if (last && last.key === key && Date.now() - last.at < 900 &&
+        els.pages.querySelector(".page-wrap")) {
+      return Promise.resolve({
+        cancelled: false,
+        found: els.pages.querySelectorAll(".page-wrap").length,
+        chapter: els.chapterBox.value,
+        reused: true
+      });
+    }
+
+    const token = { key, runId: state.runId, promise: null };
+    const promise = runOpenChapterFromLink(chapter, options, token);
+    token.promise = promise;
+    state.activeLinkLoad = token;
+
+    const settle = () => {
+      if (state.activeLinkLoad === token) state.activeLinkLoad = null;
+      state.lastLinkLoad = { key, at: Date.now() };
+    };
+    promise.then(settle, settle);
+    return promise;
+  }
+
+  async function runOpenChapterFromLink(chapter, { series = null, index = -1, append = false } = {}, token = null) {
     /* A link load starts here, before the offline lookup or any HTML fetch. */
     beginChapterLoad(false);
     const runId = beginRun();
+    if (token) token.runId = runId;
     state.cancelAutoNext = false;
     els.linkBtn.disabled = true;
     let resolvedChapter = chapter;
@@ -7269,7 +7335,51 @@
     return { cancelled: false, found: pages.length, chapter: chapterValue };
   }
 
-  async function loadPages(clearExisting = true, { quiet = false, fast = false } = {}) {
+  function chapterPageLoadKey(chapterValue, pageValue) {
+    return [state.activeGroup, String(chapterValue ?? "").trim(), String(pageValue ?? "").trim()].join("|");
+  }
+
+  function loadPages(clearExisting = true, options = {}) {
+    const chapterValue = els.chapterBox.value.trim() || "1";
+    const pageValue = els.pageBox.value.trim() || "1";
+    const key = chapterPageLoadKey(chapterValue, pageValue);
+
+    /* The same chapter/start page is already loading: share that request. */
+    const active = state.activeChapterLoad;
+    if (active && active.key === key && active.runId === state.runId) {
+      return active.promise;
+    }
+
+    /* A duplicated trigger right after the chapter finished must not fetch and
+       render the whole chapter again. Manual loads get a short window (double
+       tap); automatic resume/step loads get a longer one. */
+    const last = state.lastChapterLoad;
+    if (last && last.key === key) {
+      const gap = options.fast || options.quiet ? 4000 : 900;
+      if (Date.now() - last.at < gap && els.pages.querySelector(".page-wrap")) {
+        return Promise.resolve({
+          cancelled: false,
+          found: els.pages.querySelectorAll(".page-wrap").length,
+          chapter: chapterValue,
+          reused: true
+        });
+      }
+    }
+
+    const token = { key, runId: state.runId, promise: null };
+    const promise = runLoadPages(clearExisting, options, token);
+    token.promise = promise;
+    state.activeChapterLoad = token;
+
+    const settle = () => {
+      if (state.activeChapterLoad === token) state.activeChapterLoad = null;
+      state.lastChapterLoad = { key, at: Date.now() };
+    };
+    promise.then(settle, settle);
+    return promise;
+  }
+
+  async function runLoadPages(clearExisting = true, { quiet = false, fast = false } = {}, token = null) {
     /* The blank tab exists before the save, the first probe or any fetch. */
     beginChapterLoad(quiet);
     state.quietLoad = quiet;
@@ -7307,6 +7417,7 @@
       }
 
       const runId = beginRun();
+      if (token) token.runId = runId;
       state.cancelAutoNext = false;
       setStatus(`Loading chapter ${label} from this device…`, "status-warn");
       if (window.matchMedia("(pointer: coarse)").matches) hidePanel();
@@ -7355,6 +7466,7 @@
     }
 
     const runId = beginRun();
+    if (token) token.runId = runId;
     state.cancelAutoNext = false;
     setStatus(`Preparing chapter ${label}…`, "status-warn");
 
@@ -8025,6 +8137,18 @@
     });
 
     wrap.appendChild(img);
+
+    /* Never keep two copies of the same chapter page in the scrollback. A
+       duplicated render pass (double startup/link load) must not append the
+       chapter a second time below the one already on screen. */
+    const samePage = [...els.pages.querySelectorAll(".page-wrap")].find(
+      (node) => node.dataset.chapter === String(chapter) && node.dataset.page === String(pageCode)
+    );
+    if (samePage) {
+      releaseImageBlob(img);
+      return samePage;
+    }
+
     els.pages.appendChild(wrap);
 
     /* If offline, try the saved original immediately. If it is not saved,
