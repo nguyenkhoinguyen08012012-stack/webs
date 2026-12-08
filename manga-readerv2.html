@@ -1526,8 +1526,9 @@
   const PROXY_MODES = new Set(["auto", "proxy-first", "proxy-only", "g-only", "off"]);
   const IMAGE_LOAD_MODES = new Set(["blob", "direct"]);
   const IMAGE_FETCH_TIMEOUT_MS = 12000;
-  /* A proxy that keeps failing is skipped for a while so one limited route
-     cannot stall every page in the chapter. */
+  /* A proxy that keeps failing is demoted to the end of the candidate chain
+     for a while so one limited route cannot stall every page in the chapter.
+     It is never removed, because it may be the only route that works. */
   const IMAGE_PROXY_FAILURE_LIMIT = 3;
   const IMAGE_PROXY_COOLDOWN_MS = 60000;
   /* Whole chapters are kept; storage pressure, not these numbers, decides eviction. */
@@ -5462,9 +5463,14 @@
            its candidate chain. Leave it alone instead of racing that chain. */
         if (!storedRoute) continue;
 
-        const url = !imageProxyCoolingDown(routeProxy)
+        const variants = imageVariants(original);
+        const usable = variants.find((item) => !(item.isProxy && imageProxyCoolingDown(item.proxyName)));
+        /* Prefer a route that is not cooling, but if every route is (or the
+           stored one is), keep the stored route instead of falling back to a
+           host that may be blocked. G can be the only working transport. */
+        const url = (storedRoute && !imageProxyCoolingDown(routeProxy))
           ? storedRoute
-          : imageVariants(original).find((item) => !(item.isProxy && imageProxyCoolingDown(item.proxyName)))?.url || original;
+          : (usable?.url || storedRoute || original);
 
         if (!url || /^(blob:|data:)/i.test(url)) continue;
         if (await setImageSource(img, url)) converted += 1;
@@ -5496,13 +5502,16 @@
 
   function noteImageProxyFailure(name) {
     if (!name) return;
-    const failures = (imageProxyFailures.get(name) || 0) + 1;
+    const now = Date.now();
+    const entry = imageProxyFailures.get(name);
+    const count = entry && (now - (entry.at || 0)) < IMAGE_PROXY_COOLDOWN_MS ? (entry.count || 0) : 0;
+    const failures = count + 1;
     if (failures < IMAGE_PROXY_FAILURE_LIMIT) {
-      imageProxyFailures.set(name, failures);
+      imageProxyFailures.set(name, { count: failures, at: now });
       return;
     }
     imageProxyFailures.delete(name);
-    imageProxyCooldownUntil.set(name, Date.now() + IMAGE_PROXY_COOLDOWN_MS);
+    imageProxyCooldownUntil.set(name, now + IMAGE_PROXY_COOLDOWN_MS);
   }
 
   function noteImageProxySuccess(name) {
@@ -5547,37 +5556,58 @@
     const gFirst = mode === "g-only";
     if (mode !== "proxy-only" && !gFirst) add(url);
     if (mode !== "off") {
-      for (const proxy of IMAGE_PROXIES) {
-        /* "G only" still prefers Google, but it must not make the chapter
-           unreadable when Google rate-limits or blocks the request. */
-        if (gFirst && proxy.name !== "G") continue;
-        if (imageProxyCoolingDown(proxy.name)) continue;
+      /* "G only" still prefers Google, but it must not make the chapter
+         unreadable when Google rate-limits or blocks the request. */
+      const proxyOrder = gFirst
+        ? [...IMAGE_PROXIES.filter((proxy) => proxy.name === "G"), ...IMAGE_PROXIES.filter((proxy) => proxy.name !== "G")]
+        : IMAGE_PROXIES;
+      for (const proxy of proxyOrder) {
         add(proxy.prefix + encodeURIComponent(url), proxy.name);
       }
 
-      if (gFirst) {
-        /* Google first, then the other proxies, then the original source. */
-        for (const proxy of IMAGE_PROXIES) {
-          if (proxy.name === "G" || imageProxyCoolingDown(proxy.name)) continue;
-          add(proxy.prefix + encodeURIComponent(url), proxy.name);
-        }
-        add(url);
-      }
+      /* Google first, then the other proxies, then the original source. */
+      if (gFirst) add(url);
     }
     if (mode === "proxy-first") {
       variants.splice(0, variants.length, ...variants.filter((item) => item.isProxy), ...variants.filter((item) => !item.isProxy));
     }
 
     /* Once one page loads through a route, try that same route first for every
-       other page. If it fails, the normal chain still tries the rest. */
-    if (state.workingRoute) {
+       other page. If it fails, the normal chain still tries the rest.
+       G-only keeps Google first by design; do not let a fallback route override it. */
+    if (state.workingRoute && mode !== "g-only") {
       const preferred = variants.findIndex((item) => state.workingRoute === "direct"
         ? !item.isProxy
         : item.isProxy && item.proxyName === state.workingRoute);
       if (preferred > 0) variants.unshift(...variants.splice(preferred, 1));
     }
 
+    /* A proxy in cooldown is demoted, never dropped. Some chapters only load
+       through one proxy (often Google), so the cooling route must remain the
+       last resort instead of disappearing from the chain. */
+    const cooling = variants.filter((item) => item.isProxy && imageProxyCoolingDown(item.proxyName));
+    if (cooling.length) {
+      variants.splice(
+        0,
+        variants.length,
+        ...variants.filter((item) => !cooling.includes(item)),
+        ...cooling
+      );
+    }
+
     return variants;
+  }
+
+  /* Same idea for a caller-built candidate list: usable routes first, routes
+     in cooldown last (still present). */
+  function cooldownOrdered(items) {
+    const ready = [];
+    const cooling = [];
+    for (const item of items) {
+      if (item.isProxy && imageProxyCoolingDown(item.proxyName)) cooling.push(item);
+      else ready.push(item);
+    }
+    return ready.concat(cooling);
   }
 
   /* Kept for callers that only need a single proxy URL. */
@@ -7031,9 +7061,10 @@
       if (runId !== state.runId) return null;
 
       const url = makeUrl(bases[index], chapterValue, pageValue);
-      for (const variant of imageVariants(url)) {
+      /* Cooling proxies are tried last, not skipped: probing must still find a
+         page that only loads through one proxy. */
+      for (const variant of cooldownOrdered(imageVariants(url))) {
         if (runId !== state.runId) return null;
-        if (variant.isProxy && imageProxyCoolingDown(variant.proxyName)) continue;
         const ok = await probeImage(variant.url, runId);
         if (runId !== state.runId) return null;
         if (ok) {
@@ -7878,8 +7909,7 @@
 
     try {
       let winner = null;
-      for (const variant of imageVariants(url)) {
-        if (variant.isProxy && imageProxyCoolingDown(variant.proxyName)) continue;
+      for (const variant of cooldownOrdered(imageVariants(url))) {
         if (await probeImage(variant.url, null, PROBE_TIMEOUT_MS, false)) {
           if (variant.isProxy) noteImageProxySuccess(variant.proxyName);
           winner = variant;
@@ -7991,6 +8021,8 @@
     }
 
     let candidateIndex = 0;
+    const deferredCandidates = [];
+    let deferredCandidateIndex = 0;
     let currentUrl = "";
     let currentCandidate = null;
     let offlineTried = false;
@@ -8060,10 +8092,23 @@
     function showCandidate() {
       while (candidateIndex < candidates.length) {
         const candidate = candidates[candidateIndex++];
-        /* Skip a proxy that is known to be limited right now. Its fallbacks
-           are already in the list, so the page can still load. */
-        if (candidate.isProxy && imageProxyCoolingDown(candidate.proxyName)) continue;
+        /* A proxy in cooldown is held back, not discarded: after every other
+           route fails, try it anyway so a chapter that only loads through one
+           proxy (often Google) still works. */
+        if (candidate.isProxy && imageProxyCoolingDown(candidate.proxyName)) {
+          deferredCandidates.push(candidate);
+          continue;
+        }
 
+        currentUrl = candidate.originalUrl || candidate.url;
+        currentCandidate = candidate;
+        img.dataset.remote = currentUrl;
+        void setImageSource(img, candidate.url);
+        return;
+      }
+
+      while (deferredCandidateIndex < deferredCandidates.length) {
+        const candidate = deferredCandidates[deferredCandidateIndex++];
         currentUrl = candidate.originalUrl || candidate.url;
         currentCandidate = candidate;
         img.dataset.remote = currentUrl;
@@ -8279,9 +8324,8 @@
         }
       });
 
-      for (const item of urls) {
+      for (const item of cooldownOrdered(urls)) {
         if (!wrap.isConnected) return;
-        if (item.isProxy && imageProxyCoolingDown(item.proxyName)) continue;
         const ok = await probeImage(item.url, null, PROBE_TIMEOUT_MS, false);
         if (ok) {
           if (item.isProxy) noteImageProxySuccess(item.proxyName);
