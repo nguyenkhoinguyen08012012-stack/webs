@@ -1258,7 +1258,7 @@
                 <option value="auto" selected>Auto — direct, then proxy</option>
                 <option value="proxy-first">Proxy first, then direct</option>
                 <option value="proxy-only">Proxy only</option>
-                <option value="g-only">G only — all pages through Google (G)</option>
+                <option value="g-only">G first — Google, then other proxies</option>
                 <option value="off">Off — direct only</option>
               </select>
               <span class="chapter-picker-hint">Retries blocked images through a proxy.</span>
@@ -1458,7 +1458,7 @@
             <div><b>Image loading</b><p>Default “Blob” downloads each page image first and displays it from a temporary Blob URL. Choose “Direct” to use the image URL straight from the host. Blob falls back to Direct if the browser cannot fetch the image; the change applies to pages loaded afterwards.</p></div>
             <div><b>Blob all pages</b><p>Sets image loading to Blob and converts every displayed page to a Blob URL. It also runs automatically for new chapters while Blob mode is selected.</p></div>
             <div><b>Resume</b><p>Only the chapter number and page number are saved. Reopening the reader reloads that chapter and returns to that page.</p></div>
-            <div><b>Image proxy</b><p>Auto tries the direct image URL first, then Google's image pipeline (G), then P1 (images.weserv.nl) and P2 (wsrv.nl) — no search is involved, the proxy just fetches the same image. Use “Proxy first” or “Proxy only” on networks that block the image host; choose “G only” to send every page through Google's pipeline (G); “Off” disables it. Offline saves and downloads always keep the original URL.</p></div>
+            <div><b>Image proxy</b><p>Every page image is fetched through Google's image pipeline (G) — no search is involved, the proxy just fetches the same image. The raw image host is never requested. Offline saves and downloads always keep the original source URL.</p></div>
             <div><b>Loader tab</b><p>On by default. Opens a blank tab while a chapter loads and keeps retrying failed pages until every page is ready. The blank tab is not used to fetch pages. When loading finishes it closes the tab; if the browser refuses to close it, the tab changes to a Done page. Turn this off to load only in this page with the normal limited retries.</p></div>
 
             <div><b>Load / Filter Pages</b><p>Starts a fresh load from the current URL pattern and clears the current page list before scanning.</p></div>
@@ -1513,19 +1513,22 @@
   const OFFLINE_INDEX_KEY = "appsScriptMangaReader.offlineIndex";
   const OFFLINE_CHAPTERS_KEY = "appsScriptMangaReader.offlineChapters";
   const LAST_BACKUP_KEY = "appsScriptMangaReader.lastBackup";
-  /* Used only when an image host refuses a direct cross-origin fetch. */
-  const OFFLINE_IMAGE_PROXY = "https://wsrv.nl/?url=";
-  /* Public image proxies for networks that block the scan host. Order matters. */
+  /* Offline saves use Google's image pipeline for the same bytes. */
+  const OFFLINE_IMAGE_PROXY = "https://translate.google.com/translate?sl=auto&tl=en&u=";
+  /* The only image source: Google's image pipeline. */
   const IMAGE_PROXIES = [
     /* Google's own image pipeline: follows a redirect to *.translate.goog and
        returns the original image bytes. */
-    { name: "G", prefix: "https://translate.google.com/translate?sl=auto&tl=en&u=" },
-    { name: "P1", prefix: "https://images.weserv.nl/?url=" },
-    { name: "P2", prefix: "https://wsrv.nl/?url=" }
+    { name: "G", prefix: "https://translate.google.com/translate?sl=auto&tl=en&u=" }
   ];
   const PROXY_MODES = new Set(["auto", "proxy-first", "proxy-only", "g-only", "off"]);
   const IMAGE_LOAD_MODES = new Set(["blob", "direct"]);
   const IMAGE_FETCH_TIMEOUT_MS = 12000;
+  /* A proxy that keeps failing is demoted to the end of the candidate chain
+     for a while so one limited route cannot stall every page in the chapter.
+     It is never removed, because it may be the only route that works. */
+  const IMAGE_PROXY_FAILURE_LIMIT = 3;
+  const IMAGE_PROXY_COOLDOWN_MS = 60000;
   /* Whole chapters are kept; storage pressure, not these numbers, decides eviction. */
   const OFFLINE_MAX_ITEMS = 20000;
   const OFFLINE_MAX_BYTES = 8 * 1024 * 1024 * 1024;
@@ -1541,10 +1544,8 @@
   const CHAPTER_CONCURRENCY = 4;
   const PROBE_TIMEOUT_MS = 8000;
   const WEEB_ORIGIN = "https://weebcentral.com";
-  const WEEB_PROXY = "https://proxy.corsfix.com/?";
   const LINK_READER = "https://r.jina.ai/";
   const LINK_TIMEOUT_MS = 20000;
-  const WEEB_TIMEOUT_MS = 12000;
   const SEARCH_TIMEOUT_MS = 7000;
   const PROXY_RETRY_DELAYS = [400, 1000, 2200];
   const LINK_CACHE_LIMIT = 40;
@@ -1559,6 +1560,19 @@
   const LOOKAHEAD_PAGES = 4;
   const LOOKAHEAD_STALE_MS = 4000;
   const LOOKAHEAD_COOLDOWN_MS = 5000;
+
+  /* Some embedders write this page into the current document twice (the Apps
+     Script loader runs document.write). Two copies of this script would share
+     the same #pages node, so both would restore and append the same chapter.
+     The marker lives in the DOM instead of on `document`, because document.open()
+     keeps the same Document object but clears its nodes: a legitimate loader
+     re-write still starts the reader, while a duplicate script in the same
+     document does not. */
+  if (document.getElementById("mangaReaderBootFlag")) return;
+  const bootFlag = document.createElement("meta");
+  bootFlag.id = "mangaReaderBootFlag";
+  bootFlag.name = "manga-reader-boot";
+  (document.head || document.documentElement).appendChild(bootFlag);
 
   const els = {
     panel: $("controlPanel"),
@@ -1662,7 +1676,8 @@
   const SETTING_KEYS = [
     "base1", "base2", "chapterBox", "chapterPad", "separator", "pageBox",
     "pagePad", "suffix", "maxPages", "missLimit", "retryCount", "retryWait",
-    "latestScanLimit", "latestMissLimit", "width", "imageLoadMode", "imageProxyMode", "loaderTab", "link"
+    "latestScanLimit", "latestMissLimit", "width", "imageLoadMode", "imageProxyMode", "loaderTab",
+    "loaderDoneDelay", "link"
   ];
 
   const NUMBER_LIMITS = {
@@ -1673,7 +1688,8 @@
     retryCount: [0, 20],
     retryWait: [0, 10000],
     latestScanLimit: [1, 2000],
-    latestMissLimit: [1, 50]
+    latestMissLimit: [1, 50],
+    loaderDoneDelay: [0, 60000]
   };
 
   const WIDTHS = new Set(["720", "920", "1100", "1400"]);
@@ -1698,6 +1714,7 @@
       imageLoadMode: "blob",
       imageProxyMode: "auto",
       loaderTab: "on",
+      loaderDoneDelay: "1000",
       link: ""
     }
   };
@@ -1721,6 +1738,7 @@
     imageLoadMode: "blob",
     imageProxyMode: "auto",
     loaderTab: "on",
+    loaderDoneDelay: "1000",
     link: ""
   };
 
@@ -1756,13 +1774,23 @@
     loaderWindow: null,
     loaderDoneTimer: 0,
     loaderFinishTimer: 0,
+    loaderFinished: false,
     chapterLoading: false,
     chapterLoadDepth: 0,
     quietLoad: false,
-    workingRoute: ""
+    workingRoute: "",
+    /* One in-flight page/scan load per chapter. A second trigger for the same
+       chapter (double tap, duplicated startup call) reuses it instead of
+       fetching and rendering the chapter again. */
+    activeChapterLoad: null,
+    lastChapterLoad: null,
+    activeLinkLoad: null,
+    lastLinkLoad: null
   };
 
   const probeImages = new Set();
+  const imageProxyFailures = new Map();
+  const imageProxyCooldownUntil = new Map();
   const linkCache = new Map();
   const searchCache = new Map();
   let proxyCooldownUntil = 0;
@@ -1806,8 +1834,8 @@
     if (parseInt(group.maxPages, 10) < 60) group.maxPages = "60";
     group.chapterBox = group.chapterBox.trim() || "1";
     group.pageBox = group.pageBox.trim() || "1";
-    group.base1 = group.base1.trim();
-    group.base2 = group.base2.trim();
+    group.base1 = formatSourcePrefix(group.base1.trim());
+    group.base2 = formatSourcePrefix(group.base2.trim());
     group.suffix = group.suffix.trim();
     group.link = group.link.trim();
 
@@ -3571,16 +3599,7 @@
       }
     }
 
-    if (!blob) {
-      try {
-        blob = await fetchOfflineImageBlob(url, false);
-      } catch {
-        blob = null;
-      }
-    }
-
-    /* Some image hosts block cross-origin fetch but still render inside an <img>.
-       Ask a CORS-enabled image proxy for the same bytes so the backup is not empty. */
+    /* Always use Google's image pipeline; the raw image host is never fetched. */
     if (!blob) {
       try {
         blob = await fetchOfflineImageBlob(url, true);
@@ -4231,12 +4250,81 @@
     return size > 0 ? String(next).padStart(size, "0") : String(next);
   }
 
+  function knownImageProxyHost(host) {
+    const name = String(host || "").toLowerCase();
+    return name === "translate.google.com" || name.endsWith(".translate.goog") ||
+      name === "wsrv.nl" || name.endsWith(".wsrv.nl") ||
+      name === "images.weserv.nl" || name.endsWith(".weserv.nl");
+  }
+
+  /* Recover the original image URL from a URL that already went through an
+     image proxy. Source fields and link patterns must never keep the proxy
+     address, otherwise Base 1 can become https://translate.google.com/. */
+  function unwrapImageProxyUrl(value) {
+    let current = String(value || "").trim();
+    const seen = new Set();
+
+    for (let depth = 0; depth < 4 && current; depth++) {
+      if (seen.has(current)) break;
+      seen.add(current);
+
+      let url;
+      try {
+        url = new URL(current.replace(/&amp;/g, "&"));
+      } catch {
+        break;
+      }
+      if (url.protocol !== "https:" && url.protocol !== "http:") break;
+
+      const host = url.hostname.toLowerCase();
+      let next = "";
+      if (host === "translate.google.com" && /^\/translate\/?$/i.test(url.pathname)) {
+        next = url.searchParams.get("u") || "";
+      } else if (host === "images.weserv.nl" || host === "wsrv.nl" || host.endsWith(".wsrv.nl")) {
+        next = url.searchParams.get("url") || "";
+      }
+      if (!next) break;
+
+      try {
+        next = decodeURIComponent(next);
+      } catch {
+        /* searchParams already decoded, so a half-encoded value can stay as-is. */
+      }
+      if (next.startsWith("//")) next = `https:${next}`;
+      if (!/^https?:\/\//i.test(next)) break;
+      current = next;
+    }
+
+    return current;
+  }
+
+  function sourceImageUrl(value) {
+    const raw = String(value || "").trim();
+    const unwrapped = unwrapImageProxyUrl(raw);
+    const safe = safeImageUrl(unwrapped);
+    if (!safe) return "";
+
+    try {
+      /* A proxy URL that had no recoverable original is not a source URL. */
+      if (unwrapped === raw && knownImageProxyHost(new URL(safe).hostname)) return "";
+    } catch {
+      return "";
+    }
+    return safe;
+  }
+
   function formatSourcePrefix(value) {
     const raw = String(value || "").trim();
     if (!raw) return "";
+
+    const source = unwrapImageProxyUrl(raw);
+    if (!source) return "";
     try {
-      const url = new URL(raw);
+      const url = new URL(source);
       if (url.protocol !== "https:" && url.protocol !== "http:") return raw;
+      /* A proxy address is not a source. Clearing it lets the next link load
+         fill in the real image-host prefix instead of keeping Google. */
+      if (knownImageProxyHost(url.hostname)) return "";
       url.search = "";
       url.hash = "";
       const lastPart = url.pathname.split("/").pop() || "";
@@ -4490,24 +4578,12 @@
     }
   }
 
-  function weebFetch(targetUrl, controllerKey = "linkAbort", { timeoutMs = WEEB_TIMEOUT_MS } = {}) {
-    /* The proxy rejects Origin: file:// with HTTP 400, so skip it when the page is opened from disk. */
-    if (proxyDisabled()) {
-      const error = new Error("WeebCentral proxy is unavailable when this file is opened directly");
-      error.status = 400;
-      return Promise.reject(error);
-    }
-
-    return fetchCachedText(`${WEEB_PROXY}${targetUrl}`, `html:${targetUrl}`, {
-      controllerKey,
-      timeoutMs,
-      label: "WeebCentral proxy",
-      accept: (text) => {
-        if (!text || text.length < 40) return "WeebCentral proxy returned an empty page";
-        if (/"corsfix_error"/i.test(text.slice(0, 400))) return "WeebCentral proxy rejected the request";
-        return "";
-      }
-    });
+  /* Page HTML is read only through the reader proxy. This keeps the existing
+     fallback paths and switches them straight to the reader markdown. */
+  function weebFetch() {
+    const error = new Error("WeebCentral HTML is disabled; use the reader");
+    error.retryable = false;
+    return Promise.reject(error);
   }
 
   function fetchLinkText(targetUrl) {
@@ -4551,7 +4627,7 @@
     let match;
 
     while ((match = pagePattern.exec(markdown))) {
-      const url = safeImageUrl(match[2]);
+      const url = sourceImageUrl(match[2]);
       if (!url || seen.has(url)) continue;
       seen.add(url);
       pages.push({ page: parseInt(match[1], 10) || pages.length + 1, url });
@@ -4560,7 +4636,7 @@
     if (!pages.length) {
       const anyImage = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g;
       while ((match = anyImage.exec(markdown))) {
-        const url = safeImageUrl(match[1]);
+        const url = sourceImageUrl(match[1]);
         if (!url || seen.has(url)) continue;
         if (/weebcentral\.com/i.test(url) || /\/static\//i.test(url) || /\/cover\//i.test(url)) continue;
         if (!/\.(png|jpe?g|webp|gif|avif)(\?|#|$)/i.test(url)) continue;
@@ -4954,11 +5030,11 @@
 
   function parseChapterFirstImageHtml(html) {
     const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
-    const og = safeImageUrl(doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || "");
+    const og = sourceImageUrl(doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || "");
     if (og && /\/manga\//i.test(og) && !/\/cover\//i.test(og)) return og;
 
     const match = String(html || "").match(/https?:\/\/[^"'\s<>]+\/manga\/[^"'\s<>]+\.(?:png|jpe?g|webp|gif|avif)/i);
-    return match ? safeImageUrl(match[0]) : "";
+    return match ? sourceImageUrl(match[0]) : "";
   }
 
   function parseChapterImagesHtml(html) {
@@ -4975,7 +5051,7 @@
         image.getAttribute("data-lazy-src") ||
         srcset.split(",")[0]?.trim().split(/\s+/)[0] ||
         "";
-      const url = safeImageUrl(raw);
+      const url = sourceImageUrl(raw);
       if (!url || seen.has(url)) continue;
 
       /* Inside the page container every image is a page; only clean up site chrome on body-wide fallbacks. */
@@ -5024,7 +5100,7 @@
     let patternOk = false;
 
     try {
-      const url = new URL(pageUrls[0]);
+      const url = new URL(sourceImageUrl(pageUrls[0]) || pageUrls[0]);
       const path = url.pathname;
       const file = path.split("/").pop() || "";
       const dot = file.lastIndexOf(".");
@@ -5066,7 +5142,7 @@
     const pattern = deriveLinkPattern([imageUrl], firstPage, chapterNumber);
 
     try {
-      const url = new URL(imageUrl);
+      const url = new URL(sourceImageUrl(imageUrl) || imageUrl);
       const file = (url.pathname.split("/").pop() || "");
       const dot = file.lastIndexOf(".");
       const stem = dot > 0 ? file.slice(0, dot) : file;
@@ -5108,6 +5184,7 @@
     if (!loaderTabEnabled()) return null;
 
     /* A new load cancels any pending "done" check from the previous one. */
+    state.loaderFinished = false;
     clearTimeout(state.loaderFinishTimer);
     state.loaderFinishTimer = 0;
 
@@ -5153,6 +5230,7 @@
   function closeLoaderTab(showDone = true) {
     const win = state.loaderWindow;
     state.loaderWindow = null;
+    state.loaderFinished = true;
     clearTimeout(state.loaderFinishTimer);
     state.loaderFinishTimer = 0;
     clearTimeout(state.loaderDoneTimer);
@@ -5194,7 +5272,9 @@
 
   function allDisplayedPagesSettled() {
     /* A page can finish as either a successful image or a final error.
-       Keep the loader open for pending Blob fetches, retries, and image requests. */
+       Keep the loader open for pending Blob fetches and image requests, but
+       do not wait for future auto-retry timers. Those retries continue in the
+       reader without reopening the loader tab. */
     if ((state.blobAllPagesActive || 0) > 0) return false;
 
     const wraps = [...els.pages.querySelectorAll(".page-wrap")];
@@ -5222,8 +5302,8 @@
       return;
     }
 
-    /* Restart the quiet timer whenever a page/retry event occurs.
-       Close only after every request has settled and stayed quiet for 3 seconds. */
+    /* Restart the quiet timer whenever a page/retry event occurs. Close once
+       the current requests have settled; later auto-retries stay in this page. */
     clearTimeout(state.loaderFinishTimer);
     state.loaderFinishTimer = setTimeout(() => {
       state.loaderFinishTimer = 0;
@@ -5346,7 +5426,27 @@
       for (const img of images) {
         if (!img.isConnected || img.dataset.blobPending === "1") continue;
         if (img.dataset.blob === "1" && img._blobObjectUrl && img.src === img._blobObjectUrl) continue;
-        const url = img.dataset.remote || img.currentSrc || img.src;
+        const original = img.dataset.remote || img.currentSrc || img.src;
+        if (!original || /^(blob:|data:)/i.test(original)) continue;
+
+        /* Re-fetch through the route that actually loaded this page, not the
+           raw source URL. In proxy modes the raw host may be blocked, and
+           replacing a working proxy image with it would break the page. */
+        const routeProxy = img.dataset.routeProxy || "";
+        const storedRoute = safeImageUrl(img.dataset.routeUrl || "");
+        /* A page that has not finished its first load is already handled by
+           its candidate chain. Leave it alone instead of racing that chain. */
+        if (!storedRoute) continue;
+
+        const variants = imageVariants(original);
+        const usable = variants.find((item) => !(item.isProxy && imageProxyCoolingDown(item.proxyName)));
+        /* Prefer a route that is not cooling, but if every route is (or the
+           stored one is), keep the stored route instead of falling back to a
+           host that may be blocked. G can be the only working transport. */
+        const url = (storedRoute && !imageProxyCoolingDown(routeProxy))
+          ? storedRoute
+          : (usable?.url || storedRoute || original);
+
         if (!url || /^(blob:|data:)/i.test(url)) continue;
         if (await setImageSource(img, url)) converted += 1;
       }
@@ -5364,6 +5464,35 @@
       state.blobAllPagesActive = Math.max(0, (state.blobAllPagesActive || 1) - 1);
       maybeFinishLoaderTab();
     }
+  }
+
+  function imageProxyCoolingDown(name) {
+    if (!name) return false;
+    const until = imageProxyCooldownUntil.get(name) || 0;
+    if (!until) return false;
+    if (until > Date.now()) return true;
+    imageProxyCooldownUntil.delete(name);
+    return false;
+  }
+
+  function noteImageProxyFailure(name) {
+    if (!name) return;
+    const now = Date.now();
+    const entry = imageProxyFailures.get(name);
+    const count = entry && (now - (entry.at || 0)) < IMAGE_PROXY_COOLDOWN_MS ? (entry.count || 0) : 0;
+    const failures = count + 1;
+    if (failures < IMAGE_PROXY_FAILURE_LIMIT) {
+      imageProxyFailures.set(name, { count: failures, at: now });
+      return;
+    }
+    imageProxyFailures.delete(name);
+    imageProxyCooldownUntil.set(name, now + IMAGE_PROXY_COOLDOWN_MS);
+  }
+
+  function noteImageProxySuccess(name) {
+    if (!name) return;
+    imageProxyFailures.delete(name);
+    imageProxyCooldownUntil.delete(name);
   }
 
   /* Ordered URLs to try for one image. `originalUrl` is always the source URL,
@@ -5399,29 +5528,39 @@
       });
     }
 
-    if (mode !== "proxy-only" && mode !== "g-only") add(url);
+    /* Google is the only image route. The raw source host is never requested. */
     if (mode !== "off") {
       for (const proxy of IMAGE_PROXIES) {
-        /* "G only" sends every page through Google and never falls back to the
-           other proxies. */
-        if (mode === "g-only" && proxy.name !== "G") continue;
         add(proxy.prefix + encodeURIComponent(url), proxy.name);
       }
     }
-    if (mode === "proxy-first") {
-      variants.splice(0, variants.length, ...variants.filter((item) => item.isProxy), ...variants.filter((item) => !item.isProxy));
-    }
 
-    /* Once one page loads through a route, try that same route first for every
-       other page. If it fails, the normal chain still tries the rest. */
-    if (state.workingRoute) {
-      const preferred = variants.findIndex((item) => state.workingRoute === "direct"
-        ? !item.isProxy
-        : item.isProxy && item.proxyName === state.workingRoute);
-      if (preferred > 0) variants.unshift(...variants.splice(preferred, 1));
+    /* A proxy in cooldown is demoted, never dropped. Some chapters only load
+       through one proxy (often Google), so the cooling route must remain the
+       last resort instead of disappearing from the chain. */
+    const cooling = variants.filter((item) => item.isProxy && imageProxyCoolingDown(item.proxyName));
+    if (cooling.length) {
+      variants.splice(
+        0,
+        variants.length,
+        ...variants.filter((item) => !cooling.includes(item)),
+        ...cooling
+      );
     }
 
     return variants;
+  }
+
+  /* Same idea for a caller-built candidate list: usable routes first, routes
+     in cooldown last (still present). */
+  function cooldownOrdered(items) {
+    const ready = [];
+    const cooling = [];
+    for (const item of items) {
+      if (item.isProxy && imageProxyCoolingDown(item.proxyName)) cooling.push(item);
+      else ready.push(item);
+    }
+    return ready.concat(cooling);
   }
 
   /* Kept for callers that only need a single proxy URL. */
@@ -5474,8 +5613,17 @@
     const pad = els.pagePad.value;
     const chapterValue = els.chapterBox.value || "1";
 
-    if (clearExisting) clearPagesNode();
-    else els.pages.querySelector(".empty")?.remove();
+    /* "Append" exists to stack the next chapter under the current one. If the
+       caller asks to append the chapter already on screen (a duplicated next /
+       resume step), replace it instead of showing the same chapter twice. */
+    const wraps = clearExisting ? [] : [...els.pages.querySelectorAll(".page-wrap")];
+    const lastChapter = wraps.length ? String(wraps[wraps.length - 1].dataset.chapter || "") : "";
+
+    if (clearExisting || (lastChapter && lastChapter === String(chapterValue))) {
+      clearPagesNode();
+    } else {
+      els.pages.querySelector(".empty")?.remove();
+    }
 
     meta.pages.forEach((page, index) => {
       addPage(
@@ -6008,10 +6156,47 @@
     return loadPages(!append);
   }
 
-  async function openChapterFromLink(chapter, { series = null, index = -1, append = false } = {}) {
+  function openChapterFromLink(chapter, options = {}) {
+    const { append = false } = options;
+    const url = String(chapter?.url || "").trim();
+    const key = `${append ? "append" : "replace"}|${url || chapter?.id || ""}`;
+
+    /* The same link is already opening: reuse that run instead of rendering it
+       twice (for example a double click on a search result). */
+    const active = state.activeLinkLoad;
+    if (active && active.key === key && active.runId === state.runId) {
+      return active.promise;
+    }
+
+    const last = state.lastLinkLoad;
+    if (last && last.key === key && Date.now() - last.at < 900 &&
+        els.pages.querySelector(".page-wrap")) {
+      return Promise.resolve({
+        cancelled: false,
+        found: els.pages.querySelectorAll(".page-wrap").length,
+        chapter: els.chapterBox.value,
+        reused: true
+      });
+    }
+
+    const token = { key, runId: state.runId, promise: null };
+    const promise = runOpenChapterFromLink(chapter, options, token);
+    token.promise = promise;
+    state.activeLinkLoad = token;
+
+    const settle = () => {
+      if (state.activeLinkLoad === token) state.activeLinkLoad = null;
+      state.lastLinkLoad = { key, at: Date.now() };
+    };
+    promise.then(settle, settle);
+    return promise;
+  }
+
+  async function runOpenChapterFromLink(chapter, { series = null, index = -1, append = false } = {}, token = null) {
     /* A link load starts here, before the offline lookup or any HTML fetch. */
     beginChapterLoad(false);
     const runId = beginRun();
+    if (token) token.runId = runId;
     state.cancelAutoNext = false;
     els.linkBtn.disabled = true;
     let resolvedChapter = chapter;
@@ -6829,16 +7014,20 @@
       if (runId !== state.runId) return null;
 
       const url = makeUrl(bases[index], chapterValue, pageValue);
-      for (const variant of imageVariants(url)) {
+      /* Cooling proxies are tried last, not skipped: probing must still find a
+         page that only loads through one proxy. */
+      for (const variant of cooldownOrdered(imageVariants(url))) {
         if (runId !== state.runId) return null;
         const ok = await probeImage(variant.url, runId);
         if (runId !== state.runId) return null;
         if (ok) {
+          if (variant.isProxy) noteImageProxySuccess(variant.proxyName);
           return {
             ...variant,
             sourceIndex: index + 1
           };
         }
+        if (variant.isProxy) noteImageProxyFailure(variant.proxyName);
       }
     }
 
@@ -7130,7 +7319,51 @@
     return { cancelled: false, found: pages.length, chapter: chapterValue };
   }
 
-  async function loadPages(clearExisting = true, { quiet = false, fast = false } = {}) {
+  function chapterPageLoadKey(chapterValue, pageValue) {
+    return [state.activeGroup, String(chapterValue ?? "").trim(), String(pageValue ?? "").trim()].join("|");
+  }
+
+  function loadPages(clearExisting = true, options = {}) {
+    const chapterValue = els.chapterBox.value.trim() || "1";
+    const pageValue = els.pageBox.value.trim() || "1";
+    const key = chapterPageLoadKey(chapterValue, pageValue);
+
+    /* The same chapter/start page is already loading: share that request. */
+    const active = state.activeChapterLoad;
+    if (active && active.key === key && active.runId === state.runId) {
+      return active.promise;
+    }
+
+    /* A duplicated trigger right after the chapter finished must not fetch and
+       render the whole chapter again. Manual loads get a short window (double
+       tap); automatic resume/step loads get a longer one. */
+    const last = state.lastChapterLoad;
+    if (last && last.key === key) {
+      const gap = options.fast || options.quiet ? 4000 : 900;
+      if (Date.now() - last.at < gap && els.pages.querySelector(".page-wrap")) {
+        return Promise.resolve({
+          cancelled: false,
+          found: els.pages.querySelectorAll(".page-wrap").length,
+          chapter: chapterValue,
+          reused: true
+        });
+      }
+    }
+
+    const token = { key, runId: state.runId, promise: null };
+    const promise = runLoadPages(clearExisting, options, token);
+    token.promise = promise;
+    state.activeChapterLoad = token;
+
+    const settle = () => {
+      if (state.activeChapterLoad === token) state.activeChapterLoad = null;
+      state.lastChapterLoad = { key, at: Date.now() };
+    };
+    promise.then(settle, settle);
+    return promise;
+  }
+
+  async function runLoadPages(clearExisting = true, { quiet = false, fast = false } = {}, token = null) {
     /* The blank tab exists before the save, the first probe or any fetch. */
     beginChapterLoad(quiet);
     state.quietLoad = quiet;
@@ -7168,6 +7401,7 @@
       }
 
       const runId = beginRun();
+      if (token) token.runId = runId;
       state.cancelAutoNext = false;
       setStatus(`Loading chapter ${label} from this device…`, "status-warn");
       if (window.matchMedia("(pointer: coarse)").matches) hidePanel();
@@ -7216,6 +7450,7 @@
     }
 
     const runId = beginRun();
+    if (token) token.runId = runId;
     state.cancelAutoNext = false;
     setStatus(`Preparing chapter ${label}…`, "status-warn");
 
@@ -7627,11 +7862,13 @@
 
     try {
       let winner = null;
-      for (const variant of imageVariants(url)) {
+      for (const variant of cooldownOrdered(imageVariants(url))) {
         if (await probeImage(variant.url, null, PROBE_TIMEOUT_MS, false)) {
+          if (variant.isProxy) noteImageProxySuccess(variant.proxyName);
           winner = variant;
           break;
         }
+        if (variant.isProxy) noteImageProxyFailure(variant.proxyName);
       }
       setStatus(
         winner
@@ -7697,14 +7934,18 @@
 
     const probedOriginal = probeResult.originalUrl || probeResult.url;
 
-    /* Keep the URL that passed probing first, then its remaining variants. */
-    addCandidate({
-      url: probeResult.url,
-      originalUrl: probedOriginal,
-      sourceIndex: probeResult.sourceIndex,
-      isProxy: Boolean(probeResult.isProxy),
-      proxyName: probeResult.proxyName || ""
-    });
+    /* Keep the URL that passed probing first, then its remaining variants.
+       Exact page URLs have not been probed, so route them through the chosen
+       proxy mode instead of always trying the raw host first. */
+    if (!exact || probeResult.isProxy) {
+      addCandidate({
+        url: probeResult.url,
+        originalUrl: probedOriginal,
+        sourceIndex: probeResult.sourceIndex,
+        isProxy: Boolean(probeResult.isProxy),
+        proxyName: probeResult.proxyName || ""
+      });
+    }
     for (const variant of imageVariants(probedOriginal)) {
       addCandidate({
         url: variant.url,
@@ -7733,6 +7974,8 @@
     }
 
     let candidateIndex = 0;
+    const deferredCandidates = [];
+    let deferredCandidateIndex = 0;
     let currentUrl = "";
     let currentCandidate = null;
     let offlineTried = false;
@@ -7746,13 +7989,14 @@
       const url = await exactPageUrlFor(chapter, pageCode);
       if (!url) return false;
 
-      addCandidate({ url, sourceIndex: 1 });
-      /* The exact source is now being attempted directly; start after it if it fails. */
-      candidateIndex = candidates.length;
-      currentUrl = url;
-      currentCandidate = { isProxy: false, proxyName: "" };
+      const variants = imageVariants(url);
+      if (!variants.length) return false;
+
+      /* The exact page goes through the image proxy; the raw host is never requested. */
       img.dataset.remote = url;
-      void setImageSource(img, url);
+      candidateIndex = candidates.length;
+      addCandidate({ ...variants[0], sourceIndex: 1 });
+      showCandidate();
       return true;
     }
 
@@ -7800,16 +8044,33 @@
     }
 
     function showCandidate() {
-      if (candidateIndex >= candidates.length) {
-        finishCandidates();
+      while (candidateIndex < candidates.length) {
+        const candidate = candidates[candidateIndex++];
+        /* A proxy in cooldown is held back, not discarded: after every other
+           route fails, try it anyway so a chapter that only loads through one
+           proxy (often Google) still works. */
+        if (candidate.isProxy && imageProxyCoolingDown(candidate.proxyName)) {
+          deferredCandidates.push(candidate);
+          continue;
+        }
+
+        currentUrl = candidate.originalUrl || candidate.url;
+        currentCandidate = candidate;
+        img.dataset.remote = currentUrl;
+        void setImageSource(img, candidate.url);
         return;
       }
 
-      const candidate = candidates[candidateIndex++];
-      currentUrl = candidate.originalUrl || candidate.url;
-      currentCandidate = candidate;
-      img.dataset.remote = currentUrl;
-      void setImageSource(img, candidate.url);
+      while (deferredCandidateIndex < deferredCandidates.length) {
+        const candidate = deferredCandidates[deferredCandidateIndex++];
+        currentUrl = candidate.originalUrl || candidate.url;
+        currentCandidate = candidate;
+        img.dataset.remote = currentUrl;
+        void setImageSource(img, candidate.url);
+        return;
+      }
+
+      finishCandidates();
     }
 
     async function tryOfflineCopy(url = currentUrl) {
@@ -7837,6 +8098,9 @@
       wrap.querySelector(".page-error")?.remove();
       if (currentUrl && img.dataset.offline !== "1") queueOfflineImage(currentUrl);
       if (currentCandidate && img.dataset.offline !== "1") {
+        if (currentCandidate.isProxy) noteImageProxySuccess(currentCandidate.proxyName);
+        img.dataset.routeUrl = currentCandidate.url;
+        img.dataset.routeProxy = currentCandidate.proxyName || "";
         state.workingRoute = currentCandidate.isProxy
           ? (currentCandidate.proxyName || "proxy")
           : "direct";
@@ -7847,6 +8111,7 @@
 
     img.addEventListener("error", () => {
       if (img.dataset.offline !== "1") {
+        if (currentCandidate?.isProxy) noteImageProxyFailure(currentCandidate.proxyName);
         void tryOfflineCopy().then((used) => {
           if (used) return;
           if (candidateIndex < candidates.length) showCandidate();
@@ -7871,6 +8136,18 @@
     });
 
     wrap.appendChild(img);
+
+    /* Never keep two copies of the same chapter page in the scrollback. A
+       duplicated render pass (double startup/link load) must not append the
+       chapter a second time below the one already on screen. */
+    const samePage = [...els.pages.querySelectorAll(".page-wrap")].find(
+      (node) => node.dataset.chapter === String(chapter) && node.dataset.page === String(pageCode)
+    );
+    if (samePage) {
+      releaseImageBlob(img);
+      return samePage;
+    }
+
     els.pages.appendChild(wrap);
 
     /* If offline, try the saved original immediately. If it is not saved,
@@ -7901,7 +8178,12 @@
     if (navigator.onLine === false) return;
 
     const used = parseInt(wrap.dataset.autoRetries || "0", 10) || 0;
-    const keepTrying = loaderTabEnabled();
+    /* Retry forever only while the chapter loader is still active. Once the
+       loader has shown Done (or the user closed it), fall back to the normal
+       limited retries so the tab cannot churn open/closed forever. */
+    const loaderActive = loaderTabEnabled() && !state.loaderFinished &&
+      (state.chapterLoading || Boolean(state.loaderWindow && !state.loaderWindow.closed));
+    const keepTrying = loaderActive;
     if (!keepTrying && used >= AUTO_PAGE_RETRIES) return;
 
     wrap.dataset.autoRetries = String(used + 1);
@@ -7947,6 +8229,9 @@
     box.append(text, retry);
     wrap.appendChild(box);
     schedulePageAutoRetry(wrap, chapter, pageCode, text);
+    /* A failed final image is settled too. Let the loader finish now instead
+       of waiting for every future auto-retry attempt. */
+    maybeFinishLoaderTab();
   }
 
   async function retryPage(wrap, chapter, pageCode, { interactive = false } = {}) {
@@ -7955,9 +8240,12 @@
     const img = wrap.querySelector("img");
     if (!img) return;
 
-    /* A retry is a new page load, even when the chapter finished long ago.
-       Reuse the tab if one is already open so repeated retries cannot pile up. */
-    openLoaderTab(!interactive);
+    /* A manual retry may reopen the loader. Automatic retries after the chapter
+       has finished stay in the reader so the blank tab cannot open/close in a
+       loop around every delayed retry. */
+    if (interactive || (state.chapterLoading && !state.loaderFinished)) {
+      openLoaderTab(!interactive);
+    }
 
     wrap.dataset.retrying = "1";
     try {
@@ -7990,10 +8278,11 @@
         }
       });
 
-      for (const item of urls) {
+      for (const item of cooldownOrdered(urls)) {
         if (!wrap.isConnected) return;
         const ok = await probeImage(item.url, null, PROBE_TIMEOUT_MS, false);
         if (ok) {
+          if (item.isProxy) noteImageProxySuccess(item.proxyName);
           state.workingRoute = item.isProxy ? (item.proxyName || "proxy") : "direct";
           img.dataset.remote = item.originalUrl;
           void setImageSource(img, item.url);
@@ -8006,6 +8295,7 @@
           );
           return;
         }
+        if (item.isProxy) noteImageProxyFailure(item.proxyName);
       }
 
       showPageError(wrap, chapter, pageCode);
