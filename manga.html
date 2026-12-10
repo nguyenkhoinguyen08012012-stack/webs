@@ -3599,8 +3599,11 @@
       }
     }
 
-    /* Always use Google's image pipeline; the raw image host is never fetched. */
-    if (!blob) {
+    /* Always use Google's image pipeline; the raw image host is never fetched.
+       Google's translate route sends no CORS headers, so reading its bytes from
+       the page can only fail. Skip that doomed request when it is the only
+       offline proxy instead of adding another burst to the image host. */
+    if (!blob && !/translate\.google\.com|translate\.goog/i.test(OFFLINE_IMAGE_PROXY)) {
       try {
         blob = await fetchOfflineImageBlob(url, true);
       } catch {
@@ -4451,12 +4454,19 @@
 
     try {
       for (let attempt = 0; attempt < attempts; attempt += 1) {
-        if (attempt > 0) await sleep(PROXY_RETRY_DELAYS[attempt - 1]);
+        if (attempt > 0) {
+          /* Back off with jitter so retries never march in step. */
+          const base = PROXY_RETRY_DELAYS[Math.min(attempt - 1, PROXY_RETRY_DELAYS.length - 1)];
+          await sleep(jitter(base * Math.min(attempt, 3), 0.5));
+        }
 
         /* If the proxy just rate-limited us, wait for the cooldown before trying again.
            The Google fallback skips this so it can run immediately. */
         const cooldown = skipCooldown ? 0 : proxyCooldownUntil - Date.now();
-        if (cooldown > 0) await sleep(cooldown);
+        if (cooldown > 0) await sleep(jitter(cooldown, 0.25));
+
+        /* Space requests to the same host like a person would. */
+        await paceHost(url, 340, 0.7);
         if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
 
         let timedOut = false;
@@ -4497,9 +4507,10 @@
           if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
 
           if (error.status === 429) {
-            /* Honour the reader's retryAfter hint; it is often longer than our backoff. */
+            /* Honour the reader's retryAfter hint; it is often longer than our backoff.
+               Add jitter so every tab does not wake at the same moment. */
             const wait = Math.max(1200 * (attempt + 1), Number(error.retryAfterMs) || 0);
-            proxyCooldownUntil = Math.max(proxyCooldownUntil, Date.now() + wait);
+            proxyCooldownUntil = Math.max(proxyCooldownUntil, Date.now() + jitter(wait, 0.2));
           }
 
           if (!error.retryable || attempt >= attempts - 1) throw error;
@@ -5358,7 +5369,14 @@
     if (wrap) wrap.dataset.loadStarted = String(Date.now());
     delete img.dataset.offline;
 
-    if (imageLoadMode() !== "blob") {
+    /* Space image starts a little so a whole chapter does not hit the proxy at
+       once; this is what keeps a bot filter from stalling every page. */
+    await paceHost(url, 280, 0.85);
+    if (seq !== img._loadSeq || !img.isConnected) return false;
+
+    /* Proxy images (Google) cannot be read through CORS, so a Blob fetch would
+       only double the requests. Load them straight into the <img>. */
+    if (imageLoadMode() !== "blob" || knownImageProxyHost(hostOfUrl(url))) {
       delete img.dataset.blobPending;
       releaseImageBlob(img);
       delete img.dataset.blob;
@@ -5609,9 +5627,26 @@
     scheduleSave();
   }
 
+  /* A chapter must always begin at page 1 and climb. Page listings sometimes
+     arrive out of order, or start at 2/3/4 because the source left the first
+     thumbnail out. Sort by the number the source gave us, then number the
+     display sequence 1..N so the first page shown is always page 1. */
+  function orderExactPages(pages) {
+    const list = (Array.isArray(pages) ? pages : []).map((page, index) => ({
+      page,
+      order: Number(page?.page) > 0 ? Number(page.page) : index + 1,
+      index
+    }));
+
+    list.sort((a, b) => (a.order - b.order) || (a.index - b.index));
+
+    return list.map((item, index) => ({ ...item.page, page: index + 1 }));
+  }
+
   function renderExactPages(meta, clearExisting) {
     const pad = els.pagePad.value;
     const chapterValue = els.chapterBox.value || "1";
+    const orderedPages = orderExactPages(meta.pages);
 
     /* "Append" exists to stack the next chapter under the current one. If the
        caller asks to append the chapter already on screen (a duplicated next /
@@ -5625,16 +5660,20 @@
       els.pages.querySelector(".empty")?.remove();
     }
 
-    meta.pages.forEach((page, index) => {
+    orderedPages.forEach((page, index) => {
       addPage(
         { url: page.url, sourceIndex: 1 },
         {
           chapter: chapterValue,
-          pageCode: padNumberString(String(page.page || index + 1), pad),
+          pageCode: padNumberString(String(index + 1), pad),
           exact: true
         }
       );
     });
+
+    /* A freshly opened chapter starts at the top, not on whatever page the
+       previous chapter or a resume left in the page box. */
+    if (clearExisting) els.pageBox.value = padNumberString("1", pad);
 
     updateHud();
   }
@@ -6811,7 +6850,7 @@
       state.searchTimer = null;
       if (els.linkInput.value.trim().slice(0, 500) !== query) return;
       void searchWeeb(query);
-    }, LIVE_SEARCH_DELAY);
+    }, jitter(LIVE_SEARCH_DELAY, 0.6));
   }
 
   async function handleLinkAction() {
@@ -6930,7 +6969,44 @@
     return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   }
 
-  function probeImage(url, runId = null, timeoutMs = PROBE_TIMEOUT_MS, track = true) {
+  /* Human-like timing. A bot asks a host for everything in even, back-to-back
+     bursts; jittered gaps and a small per-host queue look more like someone
+     scrolling and keep the reader/image proxy from rate-limiting a whole
+     chapter at once. */
+  function jitter(ms, spread = 0.4) {
+    const base = Math.max(0, Number(ms) || 0);
+    const delta = base * Math.max(0, Math.min(1, spread));
+    return Math.max(0, Math.round(base - delta + Math.random() * delta * 2));
+  }
+
+  function hostOfUrl(url) {
+    try {
+      return new URL(String(url), location.href).hostname.toLowerCase();
+    } catch {
+      return "";
+    }
+  }
+
+  /* Reserve the next request slot for a host. Concurrent callers line up
+     instead of firing together, and the gap between starts is randomized so
+     the traffic never looks like a fixed-rate script. */
+  const hostSlots = new Map();
+
+  async function paceHost(url, gapMs = 180, spread = 0.6) {
+    const host = hostOfUrl(url);
+    if (!host) return;
+
+    const now = Date.now();
+    const slot = Math.max(now, hostSlots.get(host) || 0);
+    hostSlots.set(host, slot + jitter(gapMs, spread));
+    if (slot > now) await sleep(slot - now);
+  }
+
+  async function probeImage(url, runId = null, timeoutMs = PROBE_TIMEOUT_MS, track = true) {
+    /* Hold the probe until this host's next human-paced slot. */
+    await paceHost(url, 240, 0.8);
+    if (runId !== null && runId !== state.runId) return false;
+
     return new Promise((resolve) => {
       const img = new Image();
       let settled = false;
@@ -7055,7 +7131,7 @@
             "status-warn"
           );
         }
-        await sleep(waitMs);
+        await sleep(jitter(waitMs, 0.5));
       }
     }
 
@@ -7080,18 +7156,24 @@
   async function scanChapterPages(chapterValue, runId, clearExisting, { fast = false } = {}) {
     const maxPages = Math.max(1, Math.min(300, parseInt(els.maxPages.value, 10) || 60));
     const missLimit = Math.max(1, Math.min(30, parseInt(els.missLimit.value, 10) || 5));
-    const startPage = els.pageBox.value.trim() || "1";
     const pad = els.pagePad.value;
     const label = chapterCode(chapterValue);
+    /* A chapter always starts at page 1. The page box can still hold the page
+       the reader was on (resume) or an old chapter's number; using that as the
+       scan start is what made chapters open on page 2, 3 or 4. */
+    const startPage = padNumberString("1", pad);
+    /* Scan until the chapter really ends. maxPages is the expected length, not
+       a hard cut: missLimit stops at the real end, so a longer chapter is not
+       truncated and its tail pages are not skipped. */
+    const scanLimit = 300;
     /* Neighbour pages are probed once: a miss at the chapter end is expected, so
        retry waits would only slow the sequential Next / Previous path. */
     const retryOverride = fast ? 0 : null;
 
-    let found = 0;
+    const pageResults = new Map();
     let missedInRow = 0;
     let scanned = 0;
     let stopped = false;
-    const loadedPages = [];
 
     if (clearExisting) {
       clearPagesNode();
@@ -7100,15 +7182,15 @@
       els.pages.querySelector(".empty")?.remove();
     }
 
-    while (scanned < maxPages && !stopped) {
-      if (runId !== state.runId) return { cancelled: true, found, chapter: chapterValue, pages: loadedPages };
+    while (scanned < scanLimit && !stopped) {
+      if (runId !== state.runId) return { cancelled: true, found: pageResults.size, chapter: chapterValue, pages: [] };
 
-      const batchSize = Math.min(PAGE_CONCURRENCY, maxPages - scanned);
+      const batchSize = Math.min(PAGE_CONCURRENCY, scanLimit - scanned);
       const offsets = Array.from({ length: batchSize }, (_, index) => scanned + index);
       const first = padNumberString(incrementTextNumber(startPage, offsets[0], pad), pad);
       const last = padNumberString(incrementTextNumber(startPage, offsets[batchSize - 1], pad), pad);
 
-      setStatus(`Chapter ${label} · checking pages ${first}–${last} · ${found} found`);
+      setStatus(`Chapter ${label} · checking pages ${first}–${last} · ${pageResults.size} found`);
 
       const results = await Promise.all(offsets.map(async (offset) => {
         const pageValue = incrementTextNumber(startPage, offset, pad);
@@ -7116,18 +7198,22 @@
         return { offset, pageValue, result };
       }));
 
-      if (runId !== state.runId) return { cancelled: true, found, chapter: chapterValue, pages: loadedPages };
+      if (runId !== state.runId) return { cancelled: true, found: pageResults.size, chapter: chapterValue, pages: [] };
 
       results.sort((a, b) => a.offset - b.offset);
 
+      let batchFound = 0;
       for (const item of results) {
         if (item.result) {
-          addPage(item.result, {
-            chapter: chapterValue,
-            pageCode: padNumberString(item.pageValue, pad)
-          });
-          loadedPages.push({ page: parseInt(item.pageValue, 10) || loadedPages.length + 1, url: item.result.url });
-          found += 1;
+          const pageNumber = parseInt(item.pageValue, 10);
+          if (!pageResults.has(pageNumber)) {
+            pageResults.set(pageNumber, item);
+            addPage(item.result, {
+              chapter: chapterValue,
+              pageCode: padNumberString(String(pageNumber), pad)
+            });
+          }
+          batchFound += 1;
           missedInRow = 0;
         } else {
           missedInRow += 1;
@@ -7141,9 +7227,52 @@
 
       scanned += batchSize;
       updateHud();
+
+      /* Past the expected length, stop once a whole batch misses. Until then a
+         page was still found, so the chapter continues. */
+      if (!stopped && scanned >= maxPages && batchFound === 0) stopped = true;
+
+      /* A short random breather between batches avoids a machine-gun pattern. */
+      if (!stopped && scanned < scanLimit) await sleep(jitter(280, 0.8));
     }
 
-    return { cancelled: false, found, chapter: chapterValue, pages: loadedPages };
+    /* A transient miss in the middle of a chapter must not leave a hole. Retry
+       every missing number from page 1 up to the last page found (never past
+       it, so the end of the chapter is not probed forever). */
+    if (runId === state.runId && pageResults.size) {
+      const numbers = [...pageResults.keys()].sort((a, b) => a - b);
+      const highest = numbers[numbers.length - 1];
+      for (let n = 1; n <= highest; n++) {
+        if (pageResults.has(n)) continue;
+        if (runId !== state.runId) return { cancelled: true, found: pageResults.size, chapter: chapterValue, pages: [] };
+
+        const pageValue = padNumberString(String(n), pad);
+        setStatus(`Chapter ${label} · filling skipped page ${pageValue}`);
+        const result = await findWorkingUrlWithRetry(chapterValue, pageValue, runId, false, null);
+        if (result) {
+          pageResults.set(n, { offset: n - 1, pageValue, result });
+          const wrap = addPage(result, {
+            chapter: chapterValue,
+            pageCode: pageValue
+          });
+          /* Put the recovered page in its proper place so the rendered list
+             still climbs from page 1 without a hole or a late page at the end. */
+          const next = [...els.pages.querySelectorAll(".page-wrap")].find(
+            (node) => node !== wrap && (parseInt(node.dataset.page, 10) || 0) > n
+          );
+          if (next) els.pages.insertBefore(wrap, next);
+        }
+      }
+    }
+
+    const ordered = [...pageResults.entries()].sort((a, b) => a[0] - b[0]);
+    const loadedPages = ordered.map(([pageNumber, item]) => ({
+      page: pageNumber,
+      url: item.result.url
+    }));
+
+    updateHud();
+    return { cancelled: false, found: ordered.length, chapter: chapterValue, pages: loadedPages };
   }
 
   /* Resolve the WeebCentral chapter URL for the chapter number in the box. */
@@ -7460,20 +7589,15 @@
       const result = await scanChapterPages(chapterValue, runId, clearExisting, { fast });
       if (result.cancelled) return result;
 
-      /* In G-only mode, prefer WeebCentral's exact page list when available.
-         The numbered mirror scan can miss an occasional page near the chapter end
-         even after retries. Never replace a fuller scan with a shorter exact list. */
-      if (imageProxyMode() === "g-only" && chapterUrlForNumber(chapterValue).chapterUrl) {
+      /* Source first, then Jina. The numbered source scan above is the primary
+         page list; WeebCentral's exact list is read through Jina afterwards and
+         used only when it is longer, so a transient miss near the chapter end
+         is filled instead of skipped. A complete source scan is never replaced
+         by a shorter exact list. */
+      if (chapterUrlForNumber(chapterValue).chapterUrl) {
         const recovered = await loadExactPagesFallback(
-          chapterValue, runId, clearExisting, { minimumPages: result.found }
+          chapterValue, runId, clearExisting, { minimumPages: result.found + 1 }
         );
-        if (recovered) return recovered;
-      }
-
-      /* A single hit usually means a burst of transient misses cut the pattern
-         scan short. Check the exact chapter list before accepting that count. */
-      if (result.found <= 1) {
-        const recovered = await loadExactPagesFallback(chapterValue, runId, clearExisting);
         if (recovered) return recovered;
       }
 
@@ -8189,8 +8313,12 @@
     wrap.dataset.autoRetries = String(used + 1);
     const configured = Math.max(0, Math.min(10000, parseInt(els.retryWait.value, 10) || 0));
     const baseDelay = Math.max(800, configured);
-    /* While the loader tab is on, back off slowly instead of giving up. */
-    const delay = keepTrying ? Math.min(30000, baseDelay * Math.min(10, used + 1)) : baseDelay;
+    /* While the loader tab is on, back off slowly instead of giving up.
+       Jitter keeps failed pages from all retrying at the same instant. */
+    const delay = jitter(
+      keepTrying ? Math.min(30000, baseDelay * Math.min(10, used + 1)) : baseDelay,
+      0.5
+    );
     text.textContent = keepTrying
       ? `Page ${pageCode} could not be loaded. Retrying until it loads (attempt ${used + 1})…`
       : `Page ${pageCode} could not be loaded. Auto-retrying (${used + 1}/${AUTO_PAGE_RETRIES})…`;
